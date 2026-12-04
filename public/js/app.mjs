@@ -265,7 +265,7 @@ function contender(id,side,confirmed){
   h(MenuPortrait,{id,side,confirmed}),
   h('figcaption',null,h('strong',null,f.name),h('small',null,f.title)));
 }
-const gameVersion='1.0.0';
+const gameVersion='1.0.1';
 const techniqueRows=[
  ['A / D · ← / →','Caminar'],['W / ↑','Saltar'],['S / ↓','Agacharse'],
  ['U / I','Puño medio / fuerte'],['J / K','Patada media / fuerte'],

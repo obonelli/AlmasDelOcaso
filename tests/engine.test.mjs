@@ -309,7 +309,7 @@ for(const series of [[[90,40],[0,60],[50,0]],[[0,100],[0,90]]]){
 }
 console.log('Descending head contact, single-hit windows, draws and best-of-three results passed.');
 
-const chain=match();chain.ticks=11;chain.aiReadyAt=1000;chain.q.x=508;
+const chain=match();chain.ticks=112;chain.aiReadyAt=1000;chain.q.x=508;
 for(let i=0;i<6*attackTiming.punchMedium.duration;i++){
  const input=keys('d','u');
  advance(chain,input,cpu,keys('u'));
@@ -479,3 +479,19 @@ for(const key of ['j','k','l']){
   advance(g,keys(side),cpu);assert.notEqual(g.p.x,x);
  }
 }
+
+for(const [first,second,attack,next] of [
+ ['u','j','punchMedium','kickMedium'],['j','i','kickMedium','punchHeavy'],
+ ['i','k','punchHeavy','kickHeavy'],['k','u','kickHeavy','punchMedium']
+]){
+ const g=start(0,1),duration=attackTiming[attack].duration;
+ advance(g,keys(first),cpu);
+ for(let frame=1;frame<duration;frame++){
+  advance(g,frame===duration-7?keys(second):keys(),cpu);
+  assert.notEqual(g.p.attack,next);
+ }
+ advance(g,keys(),cpu);
+ assert.equal(g.p.attack,next);
+ assert.equal(g.p.age,1);
+}
+console.log('Four buffered punch/kick transitions start on the first available tick.');

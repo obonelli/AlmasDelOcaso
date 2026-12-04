@@ -9,12 +9,13 @@ const dashTapWindow=18, rollBuffer=14;
 const jumpImpulse=21.5, gravity=1.16;
 export const attackTiming={
  light:{active:3,duration:18,bonus:0,kick:false},
- punchMedium:{active:5,duration:24,bonus:2,kick:false},
- punchHeavy:{active:8,duration:33,bonus:5,kick:false},
+ punchMedium:{active:5,duration:21,bonus:2,kick:false},
+ punchHeavy:{active:8,duration:29,bonus:5,kick:false},
  kick:{active:5,duration:26,bonus:3,kick:true},
- kickMedium:{active:7,duration:32,bonus:5,kick:true},
- kickHeavy:{active:10,duration:40,bonus:8,kick:true}
+ kickMedium:{active:7,duration:28,bonus:5,kick:true},
+ kickHeavy:{active:10,duration:35,bonus:8,kick:true}
 };
+const attackBufferTicks=7;
 const attackButtons=[['k','kickHeavy'],['j','kickMedium'],['i','punchHeavy'],['u','punchMedium']];
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 export function createInputBuffer(){
@@ -152,7 +153,7 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
  if(f.attack&&f.y&&down&&f.age<attackTiming[f.attack].active)f.aim='dive';
  if(f.rollQueued>=tick)return;
  if(f.block)f.pendingAttack=null;
- if(attack&&!f.block&&tick>=f.nextAttackAt-4){
+ if(attack&&!f.block&&tick>=f.nextAttackAt-attackBufferTicks){
    f.pendingAttack={type:attack,down};
  }
  if(f.pendingAttack&&tick>=f.nextAttackAt&&ready&&!f.block){
