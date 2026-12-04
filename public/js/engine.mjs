@@ -3,11 +3,19 @@ export const roster = [
  {name:'David', title:'Sombra nocturna', color:'#77d9ff', speed:5.5, reach:98, power:5},
  {name:'María', title:'Llama del alba', color:'#ff987d', speed:4.3, reach:132, power:7}
 ];
-export const controls=['a','d','s','arrowdown','arrowleft','arrowright','arrowup','w','j','k','l','i',' ','enter']
+export const controls=['a','d','s','arrowdown','arrowleft','arrowright','arrowup','w','u','i','o','j','k','l','p','ñ',' ','enter']
 export const mobilityTiming={dash:12,roll:20};
 const dashTapWindow=18, rollBuffer=14;
 const jumpImpulse=21.5, gravity=1.16;
-export const attackTiming = {light: {active:3, duration:18}, kick: {active:5, duration:26}};
+export const attackTiming={
+ light:{active:3,duration:18,bonus:0,kick:false},
+ punchMedium:{active:5,duration:24,bonus:2,kick:false},
+ punchHeavy:{active:8,duration:33,bonus:5,kick:false},
+ kick:{active:5,duration:26,bonus:3,kick:true},
+ kickMedium:{active:7,duration:32,bonus:5,kick:true},
+ kickHeavy:{active:10,duration:40,bonus:8,kick:true}
+};
+const attackButtons=[['l','kickHeavy'],['k','kickMedium'],['j','kick'],['o','punchHeavy'],['i','punchMedium'],['u','light']];
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 export function createInputBuffer(){
  const held=new Set(),presses=new Set();
@@ -19,7 +27,7 @@ export function createInputBuffer(){
  };
 }
 export function start(player,rival){
- const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},cast:null,castReadyAt:0,downUntil:-1,shotUntil:-1,shotDir:0,sideTick:-100,punchTick:-100,grabHeld:false,push:0,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
+ const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,heldStrikes:new Set(),guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},cast:null,castReadyAt:0,downUntil:-1,shotUntil:-1,shotDir:0,sideTick:-100,punchTick:-100,grabHeld:false,push:0,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
  return {p:fighter(player,275,1),q:fighter(rival,685,-1),round:1,wins:[0,0],roundResult:null,ticks:0,aiReadyAt:120,shots:[],grapple:null,wallImpact:null,flash:null,result:null,over:0,events:[]};
 }
 function strike(f,type){
@@ -71,7 +79,7 @@ function advanceShots(g,hits){
 const motionWindow=20, punchWindow=18, chordGrace=3;
 function act(f,opponent,keys,tick,canRoll=true,presses=null){
  if(f.cast)return;
- const guard=keys.has('l'), down=keys.has('s')||keys.has('arrowdown');
+ const guard=keys.has('ñ'), down=keys.has('s')||keys.has('arrowdown');
  const jump=keys.has('arrowup')||keys.has('w');
  const jumpPressed=presses?(presses.has('arrowup')||presses.has('w')):jump&&!f.jumpHeld;
  if(canRoll&&f.attack&&!f.y&&(jumpPressed||guard)){
@@ -79,7 +87,7 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
  }
  const ready=(!f.attack||f.age>=attackTiming[f.attack].active)&&!f.stun&&!f.dizzy&&!f.mobility;
  const tapped=(key,repeated)=>presses?presses.has(key):keys.has(key)&&!repeated;
- const guardTap=tapped('l',f.guardHeld);
+ const guardTap=tapped('ñ',f.guardHeld);
  f.block=(guard||guardTap)&&ready&&!f.y;
  if(f.block&&guardTap&&canRoll)f.parry=6;
  if(!f.block)f.parry=0;
@@ -90,7 +98,11 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
  const tapDirection=presses?horizontal(presses):(direction!==f.directionHeld?direction:0);
  const downInput=down||presses?.has('s')||presses?.has('arrowdown');
  if(downInput)f.downUntil=tick+motionWindow;
- const punchTap=tapped('j',f.punchHeld),kickTap=tapped('k',f.kickHeld);
+ const attack=attackButtons.find(([key])=>tapped(key,f.heldStrikes.has(key)))?.[1];
+ for(const [key] of attackButtons){
+  if(keys.has(key))f.heldStrikes.add(key);else f.heldStrikes.delete(key);
+ }
+ const punchTap=attack&&!attackTiming[attack].kick;
  if(punchTap)f.punchTick=tick;
  if(tapDirection){f.shotDir=tapDirection;f.sideTick=tick;}
  const chordDirection=tapDirection||direction||(tick-f.sideTick<=chordGrace?f.shotDir:0);
@@ -98,13 +110,13 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
   f.shotDir=chordDirection;f.shotUntil=tick+punchWindow;
  }
  f.directionHeld=direction;f.move=tapDirection||direction;
- const earlyPunch=f.attack==='light'&&!f.connected&&f.age<attackTiming.light.active;
+ const earlyPunch=f.attack&&!attackTiming[f.attack].kick&&!f.connected&&f.age<attackTiming[f.attack].active;
  if(canRoll&&tick-f.punchTick<=chordGrace&&tick<=f.shotUntil&&tick>=f.castReadyAt&&
     (!f.attack||earlyPunch)&&!f.stun&&!f.dizzy&&!f.mobility&&!f.block&&!f.y){
-  f.attack=null;f.punchHeld=keys.has('j');f.shotUntil=-1;f.punchTick=-100;f.sideTick=-100;
+  f.attack=null;f.shotUntil=-1;f.punchTick=-100;f.sideTick=-100;
   startCast(f,f.shotDir,tick);return;
  }
- f.jumpHeld=jump;f.punchHeld=keys.has('j');f.kickHeld=keys.has('k');
+ f.jumpHeld=jump;
  if(canRoll){
    const rollTap=tapped(' ',f.rollHeld);
    f.rollHeld=keys.has(' ');
@@ -133,7 +145,6 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
    f.attack=null;f.vy=jumpImpulse;f.landing=0;
  }
  if(f.attack&&f.y&&down&&f.age<attackTiming[f.attack].active)f.aim='dive';
- const attack=kickTap?'kick':punchTap?'light':null;
  if(f.rollQueued>=tick)return;
  if(f.block)f.pendingAttack=null;
  if(attack&&!f.block&&tick>=f.nextAttackAt-4){
@@ -151,24 +162,28 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
 }
 // Contact points on the extended sprites, in arena pixels from the feet [forward, up].
 const contactPoints={
- normal:{light:[[120,166],[100,158],[112,150]],kick:[[120,143],[120,139],[120,134]]},
+ normal:{punchMedium:[[109, 167], [102, 161], [100, 153]],punchHeavy:[[81, 227], [78, 227], [78, 228]],kickMedium:[[147, 136], [153, 127], [154, 133]],kickHeavy:[[148, 195], [149, 206], [157, 191]],light:[[120,166],[100,158],[112,150]],kick:[[120,143],[120,139],[120,134]]},
  low:{light:[[102,16],[103,16],[95,20]],kick:[[111,16],[111,16],[111,20]]},
  dive:{light:[[97,41],[101,40],[84,39]],kick:[[110,11],[109,34],[97,12]]}
 };
+function contactPoint(f){
+ const points=contactPoints[f.aim];
+ return (points[f.attack]??points[attackTiming[f.attack].kick?'kick':'light'])[f.id];
+}
 function canHit(f,t){
  if(t.mobility?.kind==='roll'&&(t.mobility.cross||t.mobility.age>=3&&t.mobility.age<t.mobility.duration-3))return false;
- const kick=f.attack==='kick';
- const [forward,up]=contactPoints[f.aim][f.attack][f.id];
+ const kick=attackTiming[f.attack].kick;
+ const [forward,up]=contactPoint(f);
  const reach=(t.x-f.x)*f.face;
  const tip=forward+(kick?20:15);
  const h=f.y+up-t.y;
  const top=t.crouch?[194,177,202][t.id]:[220,214,221][t.id];
- const radius=kick?18:12;
+ const radius=kick?18:f.attack==='punchHeavy'?22:12;
  const halfWidth=h>top-44?24:36;
  return reach>=0&&reach-halfWidth<=tip&&h+radius>=0&&h-radius<=top;
 }
 function grabInput(f,target,keys,pressed,tick){
- const held=keys.has('i'),tap=pressed?pressed.has('i'):held&&!f.grabHeld;
+ const held=keys.has('p'),tap=pressed?pressed.has('p'):held&&!f.grabHeld;
  f.grabHeld=held;
  if(tap&&!f.cast&&!f.grabAge&&!f.attack&&!f.mobility&&!f.stun&&!f.dizzy&&!f.y&&tick>=f.nextAttackAt){
   f.grabAge=1;f.move=0;f.vx=0;f.block=false;f.parry=0;f.crouch=false;f.pendingAttack=null;f.rollQueued=-1;
@@ -260,10 +275,10 @@ export function advance(g, keys, random=Math.random, presses=null){
    if(rhythm<103)ai.add(q.x<p.x?'d':'a');
  }else if(g.ticks>=g.aiReadyAt&&!q.attack&&!q.stun&&!q.dizzy){
    const choice=random();
-   ai.add(gap<=90&&choice<.06?'i':choice<.20?'k':'j');
+   ai.add(gap<=90&&choice<.06?'p':choice<.12?'l':choice<.20?'k':choice<.32?'j':choice<.42?'o':choice<.56?'i':'u');
    g.aiReadyAt=g.ticks+112+Math.floor(random()*44);
  }else if(rhythm>=95&&rhythm<111){
-   ai.add('l');
+   ai.add('ñ');
    if(g.ticks%300>=150)ai.add('arrowdown');
  }
  if(!g.grapple){
@@ -276,14 +291,15 @@ export function advance(g, keys, random=Math.random, presses=null){
  let thrown=null;
  if(g.grapple){
   const grab=g.grapple,owner=grab.fromPlayer?p:q;
-  p.grabHeld=keys.has('i');
+  p.grabHeld=keys.has('p');
   animateGrab(g);
   if(g.grapple){
    const released=grab.age-throwStyles[owner.id].hold;
    if(released<4&&!grab.hitWall){
     if(released>=0&&grab.fromPlayer){
      const taps=presses??keys;
-     if(taps.has('j')||taps.has('k'))grab.buffered=taps.has('k')?'k':'j';
+     const button=attackButtons.find(([key])=>taps.has(key));
+     if(button)grab.buffered=button[0];
     }
     if(g.flash&&--g.flash.life<=0)g.flash=null;
     return;
@@ -366,13 +382,13 @@ export function advance(g, keys, random=Math.random, presses=null){
  advanceShots(g,hits);
  for(const [f,t] of [[p,q],[q,p]]){
    if(!f.attack)continue;
-   const kick=f.attack==='kick';
+   const kick=attackTiming[f.attack].kick;
    const timing=attackTiming[f.attack];
    f.age++;
    if(!f.connected&&f.age>=timing.active&&f.age<timing.active+5){
-     if(canHit(f,t)){f.connected=true;hits.push({f,t,kick,parry:t.block&&t.parry>0});}
+     if(canHit(f,t)){f.connected=true;hits.push({f,t,kick,bonus:timing.bonus,parry:t.block&&t.parry>0});}
      else if(f.age===timing.active){
-      const [reach,height]=contactPoints[f.aim][f.attack][f.id];
+      const [reach,height]=contactPoint(f);
       const edgeDistance=f.face===1?960-f.x:f.x;
       if(edgeDistance<=reach+(kick?20:15)){
        wallHit(g,f.face,f.y+height);f.connected=true;
@@ -392,11 +408,11 @@ export function advance(g, keys, random=Math.random, presses=null){
    g.events.push(f.dizzy===180?'dizzy':'parry');
    g.flash={x:t.x,y:t.y,life:22,color:'#9effea',parry:true,low:t.crouch};
  }
- for(const {f,t,kick,parry,shot} of hits){
+ for(const {f,t,kick,bonus,parry,shot} of hits){
    if(parry||(!shot&&f.dizzy))continue;
    f.parried=0;
    const dir=shot?shot.dir:f.face;
-   let damage=shot?spells[f.id].damage:roster[f.id].power+(kick?3:0);
+   let damage=shot?spells[f.id].damage:roster[f.id].power+bonus;
    if(t===thrown&&g.grapple){
     const grab=g.grapple;
     // Pay the throw damage once if a follow-up interrupts the landing.

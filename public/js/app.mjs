@@ -21,7 +21,7 @@ const portraits=paths.map(src=>loadArt(src));
 const frames=(prefix,count)=>Array.from({length:count},(_,i)=>prefix+i);
 const rollSequence=['roll0','rollFlow0','rollFlow1','rollFlow2','rollFlow3','roll2'];
 const poses=['crouchInhale','lowGuardInhale','blockInhale','guard','windup','hurt','jump','land','block','intro','lowPunch','lowKick','divePunch','diveKick','dizzy0','dizzy1','crouch','lowGuard',
- ...frames('walkFlow',8),...frames('airFlow',4),...frames('punchFlow',4),...frames('kickFlow',4),...rollSequence,
+ ...frames('walkFlow',8),...frames('airFlow',4),...['punchMedium','punchHeavy','kickMedium','kickHeavy'].flatMap(name=>frames(name,4)),...frames('punchFlow',4),...frames('kickFlow',4),...rollSequence,
  ...frames('signature',5),'grabReach','thrown','knockdown',...frames('dashForward',3),...frames('dashBack',3)];
 const sprites=names.map(n=>Object.fromEntries(poses.map(p=>[p,loadArt(fighterArt(n,p),'low')])));
 const combatFrames=names.map(n=>frames('combat0_',8).map(pose=>loadArt(fighterArt(n,pose),'low')));
@@ -96,14 +96,14 @@ function attackSprite(f){
  const {active,duration}=attackTiming[f.attack];
  const after=f.age-active;
  if(f.aim==='normal'){
-   const prefix=f.attack==='kick'?'kickFlow':'punchFlow';
+   const prefix=f.attack==='light'?'punchFlow':f.attack==='kick'?'kickFlow':f.attack;
    if(after<0)return prefix+(f.age<active*.53?0:1);
    if(after<5)return prefix+2;
    if(after<Math.min(13,duration-active-4))return prefix+3;
    return f.y?airbornePose(f):'guard';
  }
  if(after<0)return f.y?airbornePose(f):f.aim==='low'?'crouch':'windup';
- if(after<8)return f.aim+(f.attack==='kick'?'Kick':'Punch');
+ if(after<8)return f.aim+(attackTiming[f.attack]?.kick?'Kick':'Punch');
  return f.y?airbornePose(f):f.crouch?'crouch':'guard';
 }
 function drawGlass(ctx,g){
@@ -176,7 +176,7 @@ function draw(ctx,g,intro=introLength){
    visualFace=f.cast.dir;
   }
   if(f.grabPose)pose=f.grabPose;
-  const lean=(f.attack==='kick'?20:15)*extension*(1-recovery)*(1-recovery);
+  const lean=(attackTiming[f.attack]?.kick?20:15)*extension*(1-recovery)*(1-recovery);
   shade(ctx,f.x,ground+1,Math.max(24,56-f.y*.23),Math.max(.19,.82-f.y*.016));
   if(!f.y && f.walk && pose.startsWith('walkFlow')){
    shade(ctx,f.x-31,ground,20,.63);shade(ctx,f.x+31,ground,20,.63);
@@ -196,8 +196,8 @@ function draw(ctx,g,intro=introLength){
   ctx.save();ctx.translate(f.x,y);ctx.scale(f.face,1);
   if(f.block){ctx.strokeStyle='#b9efff';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(36,f.crouch?-74:-112,40,f.crouch?55:83,0,-1.35,1.35);ctx.stroke();}
   if(f.attack && f.age>=active && f.age<active+12){
-    ctx.strokeStyle=color;ctx.globalAlpha=(active+12-f.age)/12;ctx.lineWidth=f.attack==='kick'?6:3;
-    ctx.beginPath();ctx.ellipse(f.aim==='dive'?30:45,f.aim==='low'?-49:f.aim==='dive'?-52:-139,f.attack==='kick'?89:65,34,f.aim==='dive'?.75:-.4,-1.15,1.12);ctx.stroke();
+    ctx.strokeStyle=color;ctx.globalAlpha=(active+12-f.age)/12;ctx.lineWidth=attackTiming[f.attack]?.kick?6:3;
+    ctx.beginPath();ctx.ellipse(f.aim==='dive'?30:45,f.aim==='low'?-49:f.aim==='dive'?-52:-139,attackTiming[f.attack]?.kick?89:65,34,f.aim==='dive'?.75:-.4,-1.15,1.12);ctx.stroke();
   }
   if(f.dizzy>30){
    ctx.fillStyle='#ffe181';
@@ -441,8 +441,8 @@ function App(){
       snapshot.roundResult&&!snapshot.result&&h('div',{className:'result'},h('h2',null,snapshot.roundResult==='Empate'?'Empate':roster[snapshot.roundResult==='Victoria'?match.p.id:match.q.id].name+' gana el round')),
       snapshot.result&&h('div',{className:'result'},h('h2',null,snapshot.result),h('button',{className:'primary',onClick:duel},'Revancha'),h('button',{className:'plain',onClick:rosterBack},'Elegir combatiente'))):
     h(Roster,{pick,rival,confirmed,rivalConfirmed,onMove:select,onChoose:i=>select(i,true),onLaunch:duel})),
-  match&&h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑','Saltar','arrowup'],['Espacio','Rodar',' '],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['I','Agarre','i'],['L','Bloquear','l']].map(([key,label,code])=>
+  match&&h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑','Saltar','arrowup'],['Espacio','Rodar',' '],['↓','Agacharse','arrowdown'],['U','Puño débil','u'],['I','Puño medio','i'],['O','Puño fuerte','o'],['J','Patada débil','j'],['K','Patada media','k'],['L','Patada fuerte','l'],['P','Agarre','p'],['Ñ','Guardia','ñ']].map(([key,label,code])=>
    h('button',{type:'button',key:code,disabled:!match||!!snapshot.result, className:'control',onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);input.current.press(code);},onPointerUp:()=>input.current.release(code),onPointerCancel:()=>input.current.release(code),onLostPointerCapture:()=>input.current.release(code)},h('kbd',null,key),label))),
-  match&&h('p',{className:'hint'},'Proyectil: ↓, luego ←/→ + J (o S, luego A/D + J). I de cerca para agarrar. Elige ←/→ al conectar. Doble toque ←/→ o A/D para dash. Espacio para rodar hacia el rival. Mantén la dirección contraria para alejarte. Mantén W + A/D para encadenar saltos.'));
+  match&&h('p',{className:'hint'},'Proyectil: ↓, luego ←/→ + U/I/O (o S, luego A/D + puño). P de cerca para agarrar. Elige ←/→ al conectar. Doble toque ←/→ o A/D para dash. Espacio para rodar hacia el rival. Mantén la dirección contraria para alejarte. Mantén W + A/D para encadenar saltos.'));
 }
 ReactDOM.render(h(App),document.getElementById('root'));
