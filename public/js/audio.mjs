@@ -36,3 +36,8 @@ export function playSound(ctx,name){
   case 'finish': tone(390,190,.32,.11,'triangle');tone(230,130,.5,.085,'triangle',.11);break;
  }
 }
+
+
+export function chooseBattleFighter(player,rival,random=Math.random){
+ return random()<.5?player:rival;
+}

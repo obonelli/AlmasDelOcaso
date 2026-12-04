@@ -1,4 +1,4 @@
-import {playSound} from './audio.mjs';
+import {chooseBattleFighter,playSound} from './audio.mjs';
 const {useEffect,useRef,useState}=React;
 import {roster,start,advance,controls,attackTiming,createInputBuffer} from './engine.mjs';
 const h=React.createElement;
@@ -15,7 +15,7 @@ function loadArt(src,priority='auto'){
 const menuIdle=['menuRest','menuBreathe0','menuBreathe1','menuBlink','menuLead','menuFlow0','menuFlow1','menuFlow2','menuFlow3'];
 const menuPreviews=names.map(name=>framesForMenu(name));
 function framesForMenu(name){
- return Object.fromEntries([...menuIdle,'menuReady','menuCard'].map(pose=>[pose,loadArt(fighterArt(name,pose),'high')]));
+ return Object.fromEntries([...menuIdle,'menuReady','selectFace'].map(pose=>[pose,loadArt(fighterArt(name,pose),'high')]));
 }
 const portraits=paths.map(src=>loadArt(src));
 const frames=(prefix,count)=>Array.from({length:count},(_,i)=>prefix+i);
@@ -30,6 +30,8 @@ const ground=454;
 const introLength=320;
 const defaultMenuTrack=new URL('../assets/menu.mp3',import.meta.url).href;
 const itzaMenuTrack=new URL('../assets/itza.mp3',import.meta.url).href;
+const davidMenuTrack=new URL('../assets/david.mp3',import.meta.url).href;
+const fighterTracks=[itzaMenuTrack,davidMenuTrack,defaultMenuTrack];
 const fighterLines=['A ver si alcanzas a la luna.', 'Cuando quieras.', '¡Vamos, que ya calenté!'];
 const rivalCue=185,roundCue=255,fightCue=290;
 const valid=art=>art?.complete&&art.naturalWidth;
@@ -162,11 +164,10 @@ function Roster({pick,rival,confirmed,rivalConfirmed,onMove,onChoose,onRival,onL
  return h('div',{className:'versus-select'},
   contender(pick,'left',confirmed),contender(rival,'right',rivalConfirmed),
   h('div',{className:'draft'},
-   h('h2',null,'Elige combatiente'),
    h('div',{className:'roster-grid','aria-label':'Combatientes'},roster.map((f,i)=>
-    h('button',{key:f.name,className:'roster-tile',style:{'--fighter':f.color},'aria-pressed':pick===i,
+    h('button',{key:f.name,className:'roster-tile',style:{'--fighter':f.color},'aria-pressed':pick===i,'aria-label':f.name,
      onPointerEnter:e=>{if(e.pointerType==='mouse')onMove(i);},onClick:()=>onChoose(i)},
-     h('span',{className:'roster-portrait'},h('img',{src:menuPreviews[i].menuCard.src,alt:''})),h('span',{className:'roster-name'},f.name)))),
+     h('img',{className:'roster-portrait',src:menuPreviews[i].selectFace.src,alt:''})))),
    h('div',{className:'rival-picker'},h('span',null,'Rival CPU'),h('div',null,roster.map((f,i)=>i===pick?null:
     h('button',{key:f.name,className:'rival-option','aria-pressed':rival===i,onClick:()=>onRival(i)},f.name)))),
    h('button',{className:'primary match-button',onClick:onLaunch},'Iniciar duelo'),
@@ -176,7 +177,7 @@ function App(){
  const [pick,setPick]=useState(0),[rival,setRival]=useState(1),[match,setMatch]=useState(null),[hud,setHud]=useState(null),[intro,setIntro]=useState(0),[muted,setMuted]=useState(false);
  const [confirmed,setConfirmed]=useState(false),[rivalConfirmed,setRivalConfirmed]=useState(false);
  const music=useRef(null);
- const menuTrack=pick===0?itzaMenuTrack:defaultMenuTrack;
+ const activeTrack=fighterTracks[match?.musicFighter??pick];
  const input=useRef(null),canvas=useRef(null),skip=useRef(false),audio=useRef(null),silence=useRef(false);
  if(!input.current)input.current=createInputBuffer();
  function unlock(){
@@ -194,9 +195,16 @@ function App(){
   if(match||silence.current||!music.current?.src)return;
   music.current.play().catch(()=>{});
  }
+ function playBattle(){
+  const player=music.current;
+  if(!player||silence.current)return;
+  player.volume=.12;
+  player.play().catch(()=>{});
+ }
  function toggle(){
   unlock();silence.current=!silence.current;setMuted(silence.current);
   if(silence.current)music.current?.pause();
+  else if(match&&!match.result&&intro>=fightCue)playBattle();
   else playMenu();
  }
  useEffect(()=>{
@@ -205,11 +213,22 @@ function App(){
   return()=>player.pause();
  },[]);
  useEffect(()=>{
-  if(match)music.current.pause();
-  else playMenu();
- },[match,menuTrack]);
- function duel(){unlock();sound('menuConfirm');music.current?.pause();input.current.clear();skip.current=false;setIntro(0);setHud(null);setMatch(start(pick,rival));}
- function rosterBack(){setConfirmed(false);setRivalConfirmed(false);setHud(null);setMatch(null);}
+  const player=music.current;
+  if(match){
+   player.pause();player.currentTime=0;player.volume=.12;
+  }else{
+   player.volume=.34;playMenu();
+  }
+ },[match,activeTrack]);
+ function duel(){
+  unlock();sound('menuConfirm');music.current?.pause();input.current.clear();
+  skip.current=false;setIntro(0);setHud(null);
+  setMatch({...start(pick,rival),musicFighter:chooseBattleFighter(pick,rival)});
+ }
+ function rosterBack(){
+  if(music.current)music.current.currentTime=0;
+  setConfirmed(false);setRivalConfirmed(false);setHud(null);setMatch(null);
+ }
  function select(i,confirm=false){
   unlock();playMenu();
   if(confirm)sound('menuConfirm');else if(i!==pick)sound('menuMove');
@@ -244,25 +263,32 @@ function App(){
  useEffect(()=>{
   if(!match)return;
   const keys=input.current,ctx=canvas.current.getContext('2d');
-  let handle, previous=0, accumulated=0, introTick=0, shownIntro=-1, lastHud='';
+  let handle, previous=0, accumulated=0, introTick=0, shownIntro=-1, lastHud='', musicDuck=0;
   function loop(now){
    accumulated+=Math.min(100,previous?now-previous:0);previous=now;
    while(accumulated>=1000/60){
-    if(skip.current && introTick<introLength){introTick=introLength;skip.current=false;keys.clear();sound('fight');}
+    if(skip.current && introTick<introLength){introTick=introLength;skip.current=false;keys.clear();sound('fight');playBattle();}
     else if(introTick<introLength){
       introTick++;
       if(introTick===12 && (match.p.id===1||match.q.id===1))sound('motor');
       if(introTick===roundCue){sound('round');}
-      if(introTick===fightCue)sound('fight');
+      if(introTick===fightCue){sound('fight');playBattle();}
       if(introTick===introLength)keys.clear();
     } else {
       const finished=match.result;
       const {held,pressed}=keys.sample();
       advance(match,held,Math.random,pressed);
       if(!finished){
-       for(const event of match.events)sound(event);
-       if(match.result)sound('finish');
+       for(const event of match.events){
+        sound(event);
+        if(event==='punch'||event==='kick'||event==='block'||event==='parry')musicDuck=10;
+       }
+       if(match.result){music.current.pause();sound('finish');}
       }
+    }
+    if(introTick>=fightCue){
+      music.current.volume=.12-.05*Math.min(1,musicDuck/8);
+      if(musicDuck>0)musicDuck--;
     }
     accumulated-=1000/60;
    }
@@ -286,7 +312,7 @@ function App(){
    (streak>0||dizzy>0)&&h('small',{className:'parry-count'},dizzy?'Aturdido':streak+' / 3 parries recibidos'));}
  const snapshot=hud??{p:100,q:100,time:99};
  return h('main',{className:match?'':'selection-screen',onPointerDown:match?undefined:playMenu},
-  h('audio',{ref:music,loop:true,preload:'metadata',src:menuTrack}),
+  h('audio',{ref:music,loop:true,preload:'metadata',src:activeTrack}),
   h('header',null,h('div',{className:'sigil','aria-hidden':true},'◈'),h('div',null,h('p',{className:'eyebrow'},'DUELOS ARCADE'),h('h1',null,'Almas del Ocaso')),h('button',{className:'plain audio-toggle',onClick:toggle,'aria-pressed':muted},muted?'Sonido apagado':'Sonido activo'),match&&h('button',{className:'plain',onClick:rosterBack},'Volver al elenco')),
   h('section',{className:'arena'+(match?'':' arena-select'),'aria-label':match?'Terraza del Ocaso':'Selección de combatientes'},match?
     h(React.Fragment,null,h('canvas',{ref:canvas,width:960,height:520,'aria-label':'Arena de combate'}),
