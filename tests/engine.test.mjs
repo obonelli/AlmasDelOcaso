@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {advance, start, attackTiming, mobilityTiming, createInputBuffer} from '../public/js/engine.mjs';
+import {advance, start, nextRound, attackTiming, mobilityTiming, createInputBuffer} from '../public/js/engine.mjs';
 
 const cpu = () => .99;
 const keys = (...buttons) => new Set(buttons);
@@ -8,7 +8,7 @@ const match = () => {
  g.ticks=17;g.p.x=420;g.q.x=504;
  return g;
 };
-const incoming = (g) => Object.assign(g.q,{attack:'light',age:attackTiming.light.active-1,aim:'normal',stun:0,dizzy:0,face:-1});
+const incoming = (g) => Object.assign(g.q,{attack:'light',connected:false,age:attackTiming.light.active-1,aim:'normal',stun:0,dizzy:0,face:-1});
 
 const g = match();
 for(const [i,duration] of [30,30,180].entries()){
@@ -276,3 +276,35 @@ advance(both,keys('j','k'),cpu);
 assert.equal(both.p.mobility,null);
 assert.equal(both.p.attack,'kick');
 console.log('Rapid presses respect the full return animation. J+K stays an attack.');
+
+for(let fighter=0;fighter<3;fighter++){
+ for(const face of [-1,1]){
+  // A descending dive kick first extends above the defender and then reaches the head.
+  const g=start(fighter,(fighter+1)%3);
+  g.p.x=460;g.q.x=460+face*108;g.p.face=face;g.q.face=-face;
+  Object.assign(g.p,{y:250,vy:-10,attack:'kick',aim:'dive',age:attackTiming.kick.active-1});
+  advance(g,keys(),cpu);
+  assert.equal(g.q.hp,100);
+  for(let i=0;i<8;i++)advance(g,keys(),cpu);
+  assert.equal(g.q.hp,100-(fighter===0?16:fighter===1?15:19));
+ }
+}
+function finishRound(g,health){
+ [g.p.hp,g.q.hp]=health;g.ticks=99*60-1;
+ advance(g,keys(),cpu);
+}
+for(const series of [[[90,40],[0,60],[50,0]],[[0,100],[0,90]]]){
+ const g=start(1,2);
+ finishRound(g,[50,50]);nextRound(g);
+ assert.equal(g.round,1);
+ for(const [i,health] of series.entries()){
+  finishRound(g,health);
+  if(i<series.length-1){
+   assert.equal(g.result,null);nextRound(g);
+   assert.equal(g.round,i+2);assert.equal(g.p.hp,100);assert.equal(g.q.hp,100);
+  }
+ }
+ assert.equal(g.result,series.length===3?'Victoria':'Derrota');
+ assert.deepEqual(g.wins,series.length===3?[2,1]:[0,2]);
+}
+console.log('Descending head contact, single-hit windows, draws and best-of-three results passed.');

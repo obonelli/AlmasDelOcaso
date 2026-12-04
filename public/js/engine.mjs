@@ -20,11 +20,11 @@ export function createInputBuffer(){
 }
 export function start(player,rival){
  const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
- return {p:fighter(player,275,1),q:fighter(rival,685,-1),ticks:0,aiReadyAt:120,flash:null,result:null,over:0,events:[]};
+ return {p:fighter(player,275,1),q:fighter(rival,685,-1),round:1,wins:[0,0],roundResult:null,ticks:0,aiReadyAt:120,flash:null,result:null,over:0,events:[]};
 }
 function strike(f,type){
  if((f.attack && f.age<attackTiming[f.attack].active) || f.stun || f.block || f.dizzy || f.mobility)return;
- f.attack=type;
+ f.attack=type;f.connected=false;
  f.age=0;
  f.aim=f.down?(f.y || f.vy>0?'dive':'low'):'normal';
 }
@@ -111,17 +111,26 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
  }
 
 }
+// Contact points on the extended sprites, in arena pixels from the feet [forward, up].
+const contactPoints={
+ normal:{light:[[120,166],[100,158],[112,150]],kick:[[120,143],[120,139],[120,134]]},
+ low:{light:[[102,16],[103,16],[95,20]],kick:[[111,16],[111,16],[111,20]]},
+ dive:{light:[[97,41],[101,40],[84,39]],kick:[[110,11],[109,34],[97,12]]}
+};
 function canHit(f,t){
  if(t.mobility?.kind==='roll'&&(t.mobility.cross||t.mobility.age>=3&&t.mobility.age<t.mobility.duration-3))return false;
- const reach=(t.x-f.x)*f.face, height=f.y-t.y;
- const maxReach=roster[f.id].reach+(f.attack==='kick'?43:0)-(f.aim==='low'?9:0);
- if(reach<=0||reach>=maxReach)return false;
- if(f.aim==='dive')return height>=-4&&height<=125;
- if(f.aim==='low')return Math.abs(height)<=34;
- return Math.abs(height)<(t.crouch?42:65);
+ const kick=f.attack==='kick';
+ const [forward,up]=contactPoints[f.aim][f.attack][f.id];
+ const reach=(t.x-f.x)*f.face;
+ const tip=forward+(kick?20:15);
+ const h=f.y+up-t.y;
+ const top=t.crouch?[194,177,202][t.id]:[220,214,221][t.id];
+ const radius=kick?18:12;
+ const halfWidth=h>top-44?24:36;
+ return reach>=0&&reach-halfWidth<=tip&&h+radius>=0&&h-radius<=top;
 }
 export function advance(g, keys, random=Math.random, presses=null){
- if(g.result){g.over++;return;}
+ if(g.result||g.roundResult){g.over++;return;}
  g.events.length=0;
  const {p,q}=g;
  const crossings=[];
@@ -195,9 +204,9 @@ export function advance(g, keys, random=Math.random, presses=null){
    const kick=f.attack==='kick';
    const timing=attackTiming[f.attack];
    f.age++;
-   if(f.age===timing.active){
-     if(canHit(f,t))hits.push({f,t,kick,parry:t.block&&t.parry>0});
-     else g.events.push(kick?'kickAir':'punchAir');
+   if(!f.connected&&f.age>=timing.active&&f.age<timing.active+5){
+     if(canHit(f,t)){f.connected=true;hits.push({f,t,kick,parry:t.block&&t.parry>0});}
+     else if(f.age===timing.active)g.events.push(kick?'kickAir':'punchAir');
    }
    if(f.age>=timing.duration)f.attack=null;
  }
@@ -225,5 +234,16 @@ export function advance(g, keys, random=Math.random, presses=null){
   if(f.parry)f.parry--;
   if(f.dizzy&&!hits.some(hit=>hit.f===f&&hit.parry))f.dizzy--;
  }
- if(!p.hp || !q.hp || g.ticks>=99*60)g.result=p.hp===q.hp?'Empate':p.hp>q.hp?'Victoria':'Derrota';
+ if(!p.hp||!q.hp||g.ticks>=99*60){
+  g.roundResult=p.hp===q.hp?'Empate':p.hp>q.hp?'Victoria':'Derrota';
+  if(p.hp!==q.hp){
+   const winner=p.hp>q.hp?0:1;
+   if(++g.wins[winner]===2)g.result=g.roundResult;
+  }
+ }
+}
+export function nextRound(g){
+ if(!g.roundResult||g.result)return;
+ const {wins}=g;
+ Object.assign(g,start(g.p.id,g.q.id),{wins,round:1+wins[0]+wins[1]});
 }

@@ -64,6 +64,8 @@
 
 .versus-select .match-button{position:absolute;left:50%;bottom:24px;translate:-50% 0;z-index:2}
 .match-button:disabled{filter:saturate(.64);cursor:default}
-.roster-tile:disabled{border-color:#ffc787;opacity:.72}
+.roster-tile[data-locked=true]{border-color:#ffc787;opacity:.72}
 .roster-tile[data-side=cpu][aria-pressed=true]{outline:2px solid #79d8ff;outline-offset:2px}
 @media(max-width:760px){.draft{padding-bottom:54px}}
+
+.timer .round-score{display:block;font-size:.8rem;line-height:1.2;white-space:nowrap}

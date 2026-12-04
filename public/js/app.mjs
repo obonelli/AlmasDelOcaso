@@ -1,6 +1,6 @@
 import {chooseBattleFighter,playSound} from './audio.mjs';
 const {useEffect,useRef,useState}=React;
-import {roster,start,advance,controls,attackTiming,createInputBuffer} from './engine.mjs';
+import {roster,start,advance,nextRound,controls,attackTiming,createInputBuffer} from './engine.mjs';
 const h=React.createElement;
 const names=['itza','davidad','maria'];
 const fighterArt=(name,pose='portrait')=>new URL('../assets/fighters/'+name+'/'+pose+'.webp',import.meta.url).href;
@@ -166,7 +166,7 @@ function Roster({pick,rival,confirmed,rivalConfirmed,onMove,onChoose,onLaunch}){
  return h('div',{className:'versus-select'},
   contender(pick,'left',confirmed),contender(rival,'right',rivalConfirmed),
   h('div',{className:'draft'},h('div',{className:'roster-grid',role:'group','aria-label':confirmed?'Selecciona al oponente':'Selecciona a tu personaje'},roster.map((f,i)=>
-   h('button',{key:f.name,className:'roster-tile',style:{'--fighter':f.color},disabled:confirmed&&i===pick,
+   h('button',{key:f.name,className:'roster-tile',style:{'--fighter':f.color},'data-locked':confirmed&&(i===pick||rivalConfirmed&&i===rival),
     'aria-pressed':i===cursor,'aria-label':f.name,'data-side':confirmed?'cpu':'player',
     onPointerEnter:e=>{if(e.pointerType==='mouse')onMove(i);},onClick:()=>onChoose(i)},
     h('img',{className:'roster-portrait',src:menuPreviews[i].selectFace.src,alt:''}))))),
@@ -229,7 +229,12 @@ function App(){
   setConfirmed(false);setRivalConfirmed(false);setHud(null);setMatch(null);
  }
  function select(i,confirm=false){
-  if(confirmed&&(i===pick||rivalConfirmed&&!confirm))return;
+  if(confirm&&confirmed&&(i===pick||rivalConfirmed&&i===rival)){
+   setRivalConfirmed(false);
+   if(i===pick)setConfirmed(false);
+   sound('menuMove');return;
+  }
+  if(confirmed&&(i===pick||rivalConfirmed))return;
   unlock();playMenu();
   if(confirm)sound('menuConfirm');else if(i!==(confirmed?rival:pick))sound('menuMove');
   if(confirmed){
@@ -280,7 +285,7 @@ function App(){
       if(introTick===fightCue){sound('fight');playBattle();}
       if(introTick===introLength)keys.clear();
     } else {
-      const finished=match.result;
+      const finished=match.roundResult;
       const {held,pressed}=keys.sample();
       advance(match,held,Math.random,pressed);
       if(!finished){
@@ -288,8 +293,11 @@ function App(){
         sound(event);
         if(event==='punch'||event==='kick'||event==='block'||event==='parry')musicDuck=10;
        }
-       if(match.result){music.current.pause();sound('finish');}
+       if(match.roundResult){sound('finish');if(match.result)music.current.pause();}
       }
+    }
+    if(match.roundResult&&!match.result&&match.over>=90){
+     nextRound(match);introTick=roundCue;skip.current=false;keys.clear();sound('round');
     }
     if(introTick>=fightCue){
       music.current.volume=.12-.05*Math.min(1,musicDuck/8);
@@ -300,12 +308,12 @@ function App(){
    draw(ctx,match,introTick);
    const cue=[introLength,fightCue,roundCue,rivalCue,120,0].find(t=>introTick>=t);
    if(cue!==shownIntro){shownIntro=cue;setIntro(cue);}
-   const hud={p:match.p.hp,q:match.q.hp,ps:match.p.parried,qs:match.q.parried,pd:Boolean(match.p.dizzy),qd:Boolean(match.q.dizzy),time:Math.max(0,99-Math.floor(match.ticks/60)),result:match.result};
+   const hud={p:match.p.hp,q:match.q.hp,ps:match.p.parried,qs:match.q.parried,pd:Boolean(match.p.dizzy),qd:Boolean(match.q.dizzy),time:Math.max(0,99-Math.floor(match.ticks/60)),roundResult:match.roundResult,result:match.result,score:match.wins.join(' – ')};
    const signature=Object.values(hud).join('|');
    if(signature!==lastHud){lastHud=signature;setHud(hud);}
    if(!match.result)handle=requestAnimationFrame(loop);
   }
-  function down(e){if(match.result)return;const k=e.key.toLowerCase();if(controls.includes(k)){e.preventDefault();if(k==='enter'){skip.current=true;}else if(!e.repeat)keys.press(k);}}
+  function down(e){if(match.roundResult)return;const k=e.key.toLowerCase();if(controls.includes(k)){e.preventDefault();if(k==='enter'){skip.current=true;}else if(!e.repeat)keys.press(k);}}
   function up(e){keys.release(e.key.toLowerCase());}
   function clear(){keys.clear();}
   handle=requestAnimationFrame(loop);
@@ -321,11 +329,12 @@ function App(){
   h('header',null,h('div',{className:'sigil','aria-hidden':true},'◈'),h('div',null,h('p',{className:'eyebrow'},'DUELOS ARCADE'),h('h1',null,'Almas del Ocaso')),h('button',{className:'plain audio-toggle',onClick:toggle,'aria-pressed':muted},muted?'Sonido apagado':'Sonido activo'),match&&h('button',{className:'plain',onClick:rosterBack},'Volver al elenco')),
   h('section',{className:'arena'+(match?'':' arena-select'),'aria-label':match?'Terraza del Ocaso':'Selección de combatientes'},match?
     h(React.Fragment,null,h('canvas',{ref:canvas,width:960,height:520,'aria-label':'Arena de combate'}),
-      h('div',{className:'hud'},meter(roster[match.p.id],snapshot.p,snapshot.ps,snapshot.pd),h('b',{className:'timer'},snapshot.time),meter(roster[match.q.id],snapshot.q,snapshot.qs,snapshot.qd,true)),
+      h('div',{className:'hud'},meter(roster[match.p.id],snapshot.p,snapshot.ps,snapshot.pd),h('b',{className:'timer'},snapshot.time,h('small',{className:'round-score'},snapshot.score??'0 – 0')),meter(roster[match.q.id],snapshot.q,snapshot.qs,snapshot.qd,true)),
       intro<introLength&&h('div',{className:'pre-round'},
         h('button',{className:'plain skip',onClick:()=>{skip.current=true;}},'Saltar intro'),
-        intro>=roundCue?h('div',{className:'round-call'},intro<fightCue?'ROUND 1':'¡PELEEN!'):
+        intro>=roundCue?h('div',{className:'round-call'},intro<fightCue?'ROUND '+match.round:'¡PELEEN!'):
            intro>=120?h('div',{className:'banter '+(intro>=rivalCue?'rival':'')},h('strong',null,roster[intro>=rivalCue?match.q.id:match.p.id].name),fighterLines[intro>=rivalCue?match.q.id:match.p.id]):null),
+      snapshot.roundResult&&!snapshot.result&&h('div',{className:'result'},h('h2',null,snapshot.roundResult==='Empate'?'Empate':roster[snapshot.roundResult==='Victoria'?match.p.id:match.q.id].name+' gana el round')),
       snapshot.result&&h('div',{className:'result'},h('h2',null,snapshot.result),h('button',{className:'primary',onClick:duel},'Revancha'),h('button',{className:'plain',onClick:rosterBack},'Elegir combatiente'))):
     h(Roster,{pick,rival,confirmed,rivalConfirmed,onMove:select,onChoose:i=>select(i,true),onLaunch:duel})),
   match&&h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑','Saltar','arrowup'],['Espacio','Rodar',' '],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['L','Bloquear','l']].map(([key,label,code])=>
