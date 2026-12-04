@@ -33,6 +33,9 @@ const introLength=320;
 const defaultMenuTrack=new URL('../assets/menu.mp3',import.meta.url).href;
 const itzaMenuTrack=new URL('../assets/itza.mp3',import.meta.url).href;
 const davidMenuTrack=new URL('../assets/david.mp3',import.meta.url).href;
+const itzaLista=new URL('../assets/voices/itza/espero_lista.mp3',import.meta.url).href;
+const itzaListo=new URL('../assets/voices/itza/espero_listo.mp3',import.meta.url).href;
+const menuVolume=.30, speakingVolume=.13;
 const fighterTracks=[itzaMenuTrack,davidMenuTrack,defaultMenuTrack];
 const fighterLines=['A ver si alcanzas a la luna.', 'Cuando quieras.', '¡Vamos, que ya calenté!'];
 const rivalCue=185,roundCue=255,fightCue=290;
@@ -268,7 +271,7 @@ function contender(id,side,confirmed){
   h(MenuPortrait,{id,side,confirmed}),
   h('figcaption',null,h('strong',null,f.name),h('small',null,f.title)));
 }
-const gameVersion='1.2.1';
+const gameVersion='1.3.0';
 const techniqueRows=[
  ['A / D · ← / →','Caminar'],['Doble toque adelante','Mantén el segundo toque para correr'],['W / ↑','Saltar'],['S / ↓','Agacharse'],
  ['U / I','Puño medio / fuerte'],['J / K','Patada media / fuerte'],
@@ -304,7 +307,7 @@ function Roster({pick,rival,confirmed,rivalConfirmed,onMove,onChoose,onLaunch}){
 function App(){
  const [pick,setPick]=useState(0),[rival,setRival]=useState(1),[match,setMatch]=useState(null),[hud,setHud]=useState(null),[intro,setIntro]=useState(0),[muted,setMuted]=useState(false);
  const [confirmed,setConfirmed]=useState(false),[rivalConfirmed,setRivalConfirmed]=useState(false);
- const music=useRef(null);
+ const music=useRef(null),voice=useRef(null);
  const activeTrack=fighterTracks[match?.musicFighter??pick];
  const input=useRef(null),canvas=useRef(null),skip=useRef(false),audio=useRef(null),silence=useRef(false);
  if(!input.current)input.current=createInputBuffer();
@@ -329,27 +332,45 @@ function App(){
   player.volume=.12;
   player.play().catch(()=>{});
  }
+ function stopVoice(){
+  const clip=voice.current;
+  if(!clip)return;
+  voice.current=null;
+  clip.onended=null;clip.onerror=null;clip.pause();
+  if(music.current)music.current.volume=menuVolume;
+ }
+ function speakSelection(player,opponent){
+  stopVoice();
+  if(silence.current||(player!==0&&opponent!==0))return;
+  const other=player===0?opponent:player;
+  const clip=new Audio(other===1?itzaListo:itzaLista);
+  voice.current=clip;
+  music.current.volume=speakingVolume;
+  const finish=()=>{if(voice.current===clip)stopVoice();};
+  clip.onended=finish;clip.onerror=finish;
+  clip.play().catch(finish);
+ }
  function toggle(){
   unlock();silence.current=!silence.current;setMuted(silence.current);
-  if(silence.current)music.current?.pause();
+  if(silence.current){stopVoice();music.current?.pause();}
   else if(match&&!match.result&&intro>=fightCue)playBattle();
   else playMenu();
  }
  useEffect(()=>{
   const player=music.current;
-  player.volume=.34;
-  return()=>player.pause();
+  player.volume=menuVolume;
+  return()=>{stopVoice();player.pause();};
  },[]);
  useEffect(()=>{
   const player=music.current;
   if(match){
    player.pause();player.currentTime=0;player.volume=.12;
   }else{
-   player.volume=.34;playMenu();
+   player.volume=menuVolume;playMenu();
   }
  },[match,activeTrack]);
  function duel(){
-  unlock();sound('menuConfirm');music.current?.pause();input.current.clear();
+  unlock();stopVoice();sound('menuConfirm');music.current?.pause();input.current.clear();
   skip.current=false;setIntro(0);setHud(null);
   setMatch({...start(pick,rival),musicFighter:chooseBattleFighter(pick,rival)});
  }
@@ -359,7 +380,7 @@ function App(){
  }
  function select(i,confirm=false){
   if(confirm&&confirmed&&(i===pick||rivalConfirmed&&i===rival)){
-   setRivalConfirmed(false);
+   stopVoice();setRivalConfirmed(false);
    if(i===pick)setConfirmed(false);
    sound('menuMove');return;
   }
@@ -367,7 +388,7 @@ function App(){
   unlock();playMenu();
   if(confirm)sound('menuConfirm');else if(i!==(confirmed?rival:pick))sound('menuMove');
   if(confirmed){
-   setRival(i);if(confirm)setRivalConfirmed(true);
+   setRival(i);if(confirm){setRivalConfirmed(true);speakSelection(pick,i);}
   }else{
    setPick(i);
    if(confirm){
@@ -392,6 +413,7 @@ function App(){
     if(confirmed&&next===pick)next=(next+roster.length+step)%roster.length;
     select(next);
    }else if(key==='Escape'){
+    stopVoice();
     if(rivalConfirmed)setRivalConfirmed(false);else setConfirmed(false);
    }else if(key==='Enter'&&!e.target.closest?.('.audio-toggle')){
     e.preventDefault();
