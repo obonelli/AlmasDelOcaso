@@ -266,14 +266,14 @@ function contender(id,side,confirmed){
   h(MenuPortrait,{id,side,confirmed}),
   h('figcaption',null,h('strong',null,f.name),h('small',null,f.title)));
 }
-const gameVersion='1.1.0';
+const gameVersion='1.2.0';
 const techniqueRows=[
- ['A / D · ← / →','Caminar'],['Adelante · 2,5 s','Correr hacia el rival'],['W / ↑','Saltar'],['S / ↓','Agacharse'],
+ ['A / D · ← / →','Caminar'],['Doble toque adelante','Mantén el segundo toque para correr'],['W / ↑','Saltar'],['S / ↓','Agacharse'],
  ['U / I','Puño medio / fuerte'],['J / K','Patada media / fuerte'],
  ['L','Guardia'],['S + L','Guardia baja'],['L al impacto','Parry'],
  ['O + ← / →','Agarrar de cerca y lanzar'],
  ['↓, luego ← / → + U / I','Proyectil · también con S y A/D'],
- ['← ← / → →','Dash · también con A/D'],['Espacio','Rodar · añade una dirección para elegir el lado'],
+ ['← ← / → →','Dash · mayor distancia hacia atrás'],['Espacio','Rodar · añade una dirección para elegir el lado'],
  ['↓ + ataque','Ataque bajo o en picada durante el salto']
 ];
 function Techniques({fighter}){

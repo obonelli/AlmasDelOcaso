@@ -500,14 +500,20 @@ for(let id=0;id<3;id++)for(const dir of [-1,1]){
  const side=dir>0?'d':'a',back=dir>0?'a':'d';
  const g=start(id,(id+1)%3);
  g.p.x=dir>0?60:900;g.q.x=dir>0?900:60;g.aiReadyAt=2000;
- for(let i=0;i<149;i++)advance(g,keys(side),cpu);
+ for(let i=0;i<155;i++)advance(g,keys(side),cpu);
  assert.equal(g.p.running,false);
- const walkSpeed=Math.abs(g.p.vx);
- advance(g,keys(side),cpu);assert.equal(g.p.running,true);
- assert(Math.abs(g.p.vx)>walkSpeed*1.4);
- advance(g,keys(),cpu);assert.equal(g.p.forwardTicks,0);
- advance(g,keys(back),cpu);assert.equal(g.p.running,false);
-
+ for(const key of [side,dir>0?'arrowright':'arrowleft']){
+  const run=start(id,(id+1)%3);
+  run.p.x=480-dir*300;run.q.x=480+dir*300;
+  advance(run,keys(key),cpu);advance(run,keys(),cpu);
+  for(let t=0;t<mobilityTiming.dash;t++){
+   advance(run,keys(key),cpu);
+   if(t<mobilityTiming.dash-1)assert.equal(run.p.running,false);
+  }
+  assert.equal(run.p.running,true);assert.equal(run.p.mobility,null);
+  advance(run,keys(key),cpu);assert(Math.abs(run.p.vx)>5);
+  advance(run,keys(),cpu);assert.equal(run.p.running,false);
+ }
  const distances=[];
  for(const button of ['u','i','j','k']){
   const h=start(id,(id+1)%3);
@@ -528,4 +534,28 @@ for(let id=0;id<3;id++)for(const dir of [-1,1]){
  assert.equal(h.q.hp,91);
  assert((h.q.x-h.p.x)*dir>[330,400,460][id]);
 }
-console.log('Run activates on tick 150, cancels on release, and heavy blows and throws displace enemies on both sides.');
+console.log('Run starts after a held forward dash, cancels on release, and heavy blows and throws displace enemies on both sides.');
+
+for(const dir of [-1,1]){
+ const g=start(0,1),key=dir>0?'d':'a';
+ g.p.x=450;g.q.x=850;
+ advance(g,keys(key),cpu);advance(g,keys(),cpu);
+ const origin=g.p.x;
+ for(let t=0;t<mobilityTiming.dash;t++){
+  advance(g,(t===0||t===8||t===10)?keys(key):keys(),cpu);
+  assert.equal(g.events.includes('dash'),t===0);
+ }
+ assert.equal(g.p.mobility,null);assert.equal(g.p.running,false);
+ const expected=dir>0?159.3:199.125;
+ assert(Math.abs(Math.abs(g.p.x-origin)-expected)<.01);
+ advance(g,keys(),cpu);assert(g.events.includes('dash'));
+}
+const land=start(0,1);
+advance(land,keys('w'),cpu);
+while(land.p.y>0)advance(land,keys(),cpu);
+assert.equal(land.p.landing,2);
+const landedX=land.p.x;
+advance(land,keys('d'),cpu);assert.equal(land.p.x,landedX);
+advance(land,keys('d'),cpu);
+assert(land.p.x>landedX);assert.equal(land.p.landing,0);
+console.log('Consecutive dashes have no empty tick, backdash range is longer and landing transitions in two ticks.');

@@ -15,7 +15,7 @@ export const attackTiming={
  kickMedium:{active:7,duration:28,bonus:5,kick:true},
  kickHeavy:{active:10,duration:35,bonus:8,kick:true}
 };
-const runChargeTicks=150;
+const landingTicks=2;
 const attackBufferTicks=7;
 const attackButtons=[['k','kickHeavy'],['j','kickMedium'],['i','punchHeavy'],['u','punchMedium']];
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
@@ -29,7 +29,7 @@ export function createInputBuffer(){
  };
 }
 export function start(player,rival){
- const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,forwardTicks:0,runDir:0,running:false,jumpHeld:false,heldStrikes:new Set(),guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},cast:null,castReadyAt:0,downUntil:-1,shotUntil:-1,shotDir:0,sideTick:-100,punchTick:-100,grabHeld:false,push:0,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
+ const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,jumpUntil:-1,walk:0,dashNext:null,running:false,jumpHeld:false,heldStrikes:new Set(),guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},cast:null,castReadyAt:0,downUntil:-1,shotUntil:-1,shotDir:0,sideTick:-100,punchTick:-100,grabHeld:false,push:0,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
  return {p:fighter(player,275,1),q:fighter(rival,685,-1),round:1,wins:[0,0],roundResult:null,ticks:0,aiReadyAt:120,shots:[],grapple:null,wallImpact:null,flash:null,result:null,over:0,events:[]};
 }
 function strike(f,type){
@@ -42,7 +42,9 @@ function strike(f,type){
 function beginMobility(f,kind,dir,opponent){
  const cross=kind==='roll'&&(opponent.x-f.x)*dir>0;
  const duration=cross?Math.max(mobilityTiming.roll,Math.ceil((Math.abs(opponent.x-f.x)+65)/21)):mobilityTiming[kind];
- f.mobility={kind,dir,age:0,forward:dir===f.face,cross,duration};
+ const forward=dir===Math.sign(opponent.x-f.x);
+ f.mobility={kind,dir,age:0,forward,holdForward:kind==='dash'&&forward,cross,duration};
+ f.running=false;f.dashNext=null;
  f.block=false;f.parry=0;f.crouch=false;f.pendingAttack=null;f.rollQueued=-100;f.vx=0;
  f.attack=null;
  f.lastTap[-1]=f.lastTap[1]=-100;
@@ -132,23 +134,28 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
      f.rollDirection=tapDirection||direction;
      f.pendingAttack=null;
    }
-   const canCancelDash=f.mobility?.kind==='dash';
    if(f.rollQueued>=tick&&!plantedKick(f)&&!f.y&&!f.stun&&!f.dizzy&&!f.mobilityLock&&
-    (!f.mobility||canCancelDash)){
+    !f.mobility){
      beginMobility(f,'roll',f.rollDirection||direction||(opponent.x>=f.x?1:-1),opponent);return;
    }
  }
- if(f.stun||f.dizzy||f.mobility){f.pendingAttack=null;return;}
- if(tapDirection&&!planted(f)&&!attackTiming[attack]?.kick){
-   const doubleTap=tick-f.lastTap[tapDirection]<=dashTapWindow;
-   f.lastTap[tapDirection]=tick;
-   if(doubleTap&&ready&&!f.y&&!f.block&&!f.crouch&&!f.mobilityLock){
-     beginMobility(f,'dash',tapDirection,opponent);return;
+ if(f.stun||f.dizzy){f.dashNext=null;f.pendingAttack=null;return;}
+ if(tapDirection&&!planted(f)&&!attackTiming[attack]?.kick&&(!f.mobility||f.mobility.kind==='dash')){
+   if(tick-f.lastTap[tapDirection]<=dashTapWindow){
+    f.dashNext={dir:tapDirection,until:tick+mobilityTiming.dash};
    }
+   f.lastTap[tapDirection]=tick;
+ }
+ if(f.mobility){f.pendingAttack=null;return;}
+ if(f.dashNext&&(tick>f.dashNext.until||f.block||f.crouch||plantedKick(f)))f.dashNext=null;
+ if(f.dashNext&&ready&&!f.y&&f.landing<=1&&!f.mobilityLock){
+   beginMobility(f,'dash',f.dashNext.dir,opponent);return;
  }
  // A held W with a direction repeats on landing; a solo jump stays edge-triggered.
- const repeatingJump=keys.has('w')&&direction!==0&&f.landing<=3;
- if((jumpPressed||repeatingJump)&&!plantedKick(f)&&ready&&!f.block&&!f.y&&!f.crouch){
+ if(jumpPressed&&f.landing)f.jumpUntil=tick+landingTicks;
+ const repeatingJump=keys.has('w')&&direction!==0;
+ if((jumpPressed||repeatingJump||tick<=f.jumpUntil)&&f.landing<=1&&!plantedKick(f)&&ready&&!f.block&&!f.y&&!f.crouch){
+   f.jumpUntil=-1;
    f.attack=null;f.vy=jumpImpulse;f.landing=0;
  }
  if(f.attack&&f.y&&down&&f.age<attackTiming[f.attack].active)f.aim='dive';
@@ -208,7 +215,7 @@ function grabInput(f,target,keys,pressed,tick){
  if(f.grabAge===5&&distance>0&&distance<=94&&!target.y&&!target.mobility){
   const dir=horizontal(pressed)||horizontal(keys)||f.face;
   for(const fighter of [f,target]){
-   fighter.cast=null;fighter.downUntil=-1;fighter.shotUntil=-1;fighter.running=false;fighter.forwardTicks=0;fighter.push=0;fighter.grabAge=0;fighter.attack=null;fighter.pendingAttack=null;fighter.combo=0;
+   fighter.cast=null;fighter.downUntil=-1;fighter.shotUntil=-1;fighter.running=false;fighter.dashNext=null;fighter.push=0;fighter.grabAge=0;fighter.attack=null;fighter.pendingAttack=null;fighter.combo=0;
    fighter.block=false;fighter.parry=0;fighter.vx=0;fighter.move=0;fighter.crouch=false;
    fighter.grabPose=null;fighter.dizzy=0;fighter.stun=0;fighter.rollQueued=-1;
   }
@@ -333,10 +340,7 @@ export function advance(g, keys, random=Math.random, presses=null){
    if(f===thrown)continue;
    const direction=horizontal(f===p?keys:ai);
    const forward=direction!==0&&direction===Math.sign(opponent.x-f.x);
-   const freeToRun=forward&&!f.y&&!f.vy&&!f.attack&&!f.block&&!f.crouch&&!f.mobility&&!f.stun&&!f.dizzy&&!f.grabAge&&!f.cast;
-   f.forwardTicks=freeToRun?Math.min(runChargeTicks,(f.runDir===direction?f.forwardTicks:0)+1):0;
-   f.runDir=direction;
-   f.running=f.forwardTicks===runChargeTicks;
+   if(!forward||f.y||f.vy||f.attack||f.block||f.crouch||f.mobility||f.stun||f.dizzy||f.grabAge||f.cast)f.running=false;
    if(f.cast){
     const cast=f.cast,spell=spells[f.id];cast.age++;f.face=cast.dir;
     if(cast.age===spell.windup){
@@ -348,8 +352,9 @@ export function advance(g, keys, random=Math.random, presses=null){
    if(f.mobilityLock)f.mobilityLock--;
    if(f.mobility){
      const action=f.mobility;
+     if(direction!==action.dir||!forward)action.holdForward=false;
      if(action.age===0)g.events.push(action.kind);
-     const speed=action.kind==='roll'?(action.age<2?7:action.age<action.duration-4?14:6):Math.max(5,18.5-action.age*.95);
+     const speed=action.kind==='roll'?(action.age<2?7:action.age<action.duration-4?14:6):Math.max(5,18.5-action.age*.95)*(action.forward?1:1.25);
      if(action.cross){
        const destination=clamp(opponent.x+action.dir*65,58,902);
        const remaining=action.duration-action.age;
@@ -360,12 +365,13 @@ export function advance(g, keys, random=Math.random, presses=null){
      action.age++;
      if(action.age>=action.duration){
        if(action.cross)crossings.push({f,opponent,dir:action.dir});
-       f.mobility=null;f.mobilityLock=action.kind==='roll'?10:5;
+       f.mobility=null;f.mobilityLock=action.kind==='roll'?10:0;
+       f.running=action.holdForward;
      }
    }else{
      const grounded=!f.y&&!f.vy;
      const target=f.move*roster[f.id].speed*(f===q?.65:1)*(f.attack?.88:!grounded?1.85:f.running?1.72:1);
-     if(planted(f)||f.dizzy||f.crouch||f.stun)f.vx=0;
+     if(planted(f)||f.landing>1||f.dizzy||f.crouch||f.stun)f.vx=0;
      else{
        f.vx+=(target-f.vx)*(grounded?.72:.54);
        if(Math.abs(f.vx)<.08)f.vx=0;
@@ -382,7 +388,7 @@ export function advance(g, keys, random=Math.random, presses=null){
    if(!wasAirborne && f.vy>0)g.events.push('jump');
    f.y=Math.max(0,f.y+f.vy);f.vy=f.y>0?f.vy-gravity:0;
    if(f.landing)f.landing--;
-   if(wasAirborne && !f.y){f.landing=5;g.events.push('land');}
+   if(wasAirborne && !f.y){f.landing=landingTicks;g.events.push('land');}
    if(Math.abs(f.vx)>.5 && !f.y && !f.attack && !f.block && !f.stun && !f.mobility)f.walk+=Math.abs(f.vx)/roster[f.id].speed;else f.walk=0;
    if(f.stun)f.stun--;
    
@@ -466,7 +472,7 @@ export function advance(g, keys, random=Math.random, presses=null){
     }
     t.x=clamp(t.x+dir*recoil,58,902);
    }
-   if(!t.block){t.cast=null;t.downUntil=-1;t.shotUntil=-1;t.grabAge=0;t.grabPose=null;t.stun=f===q?10:15;t.attack=null;t.pendingAttack=null;t.mobility=null;}
+   if(!t.block){t.running=false;t.dashNext=null;t.cast=null;t.downUntil=-1;t.shotUntil=-1;t.grabAge=0;t.grabPose=null;t.stun=f===q?10:15;t.attack=null;t.pendingAttack=null;t.mobility=null;}
    g.events.push(t.block?'block':kick?'kick':'punch');
    g.flash={x:t.x-30*f.face,y:t.y,life:17,color:roster[f.id].color,block:t.block,low:t.crouch||f.aim==='low'};
  }
