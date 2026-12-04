@@ -74,7 +74,7 @@ const pace=match();pace.q.x=800;
 advance(pace,keys('j'),cpu);
 assert.equal(pace.p.attack,'light');
 assert.equal(pace.p.age,1);
-for(let i=0;i<8;i++)advance(pace,keys(),cpu);
+for(let i=1;i<attackTiming.light.duration;i++)advance(pace,keys(),cpu);
 advance(pace,keys('k'),cpu);
 assert.equal(pace.p.attack,'kick');
 for(let i=0;i<attackTiming.light.duration+20;i++)advance(pace,keys('k'),cpu);
@@ -113,27 +113,27 @@ for(const side of [-1,1]){
  roll.p.face=side;roll.q.face=-side;
  advance(roll,keys('j'),cpu);
  assert.equal(roll.p.attack,'light');
- advance(roll,keys('j','k'),cpu);
+ advance(roll,keys(' '),cpu);
  assert.equal(roll.p.mobility?.kind,'roll');
  assert(roll.events.includes('roll'));
- for(let i=0;i<4;i++)advance(roll,keys('j','k'),cpu);
+ for(let i=0;i<4;i++)advance(roll,keys(' '),cpu);
  incoming(roll);
  roll.q.face=roll.q.x>roll.p.x?-1:1;
- advance(roll,keys('j','k'),cpu);
+ advance(roll,keys(' '),cpu);
  assert.equal(roll.p.hp,100);
- for(let i=0;i<35;i++)advance(roll,keys('j','k'),cpu);
+ for(let i=0;i<35;i++)advance(roll,keys(' '),cpu);
  assert((roll.p.x-roll.q.x)*side>0);
  assert.equal(roll.p.face,-side);
  assert.equal(roll.p.attack,null);
 }
-console.log('W jump, both double-tap dashes, and corner escape with a staggered J+K chord passed.');
+console.log('W jump, both double-tap dashes, and corner escape with a Space press passed.');
 
 
 for (const [playerX,rivalX,dir] of [[115,902,1],[845,58,-1],[855,900,1],[105,60,-1],[390,555,1]]) {
  const crossing=start(1,2);
  crossing.p.x=playerX;crossing.q.x=rivalX;
  crossing.p.face=dir;crossing.q.face=-dir;
- advance(crossing,keys('j','k'),cpu);
+ advance(crossing,keys(' '),cpu);
  assert(crossing.p.mobility?.cross);
  const duration=crossing.p.mobility.duration;
  for(let i=1;i<=duration;i++)advance(crossing,keys(),cpu);
@@ -144,7 +144,7 @@ for (const [playerX,rivalX,dir] of [[115,902,1],[845,58,-1],[855,900,1],[105,60,
 }
 const retreat=start(0,1);
 retreat.p.x=340;retreat.q.x=470;
-advance(retreat,keys('a','j','k'),cpu);
+advance(retreat,keys('a',' '),cpu);
 assert.equal(retreat.p.mobility?.cross,false);
 for(let i=0;i<mobilityTiming.roll;i++)advance(retreat,keys(),cpu);
 assert(retreat.p.x<300);
@@ -168,22 +168,22 @@ assert.equal(fast.p.attack,'light');
 assert.equal(fast.p.age,1);
 for(let i=0;i<4;i++)frame(fast);
 input.press('k');input.release('k');frame(fast);
-assert.equal(fast.p.mobility?.kind,'roll','J then K still rolls even if each tap is released');
-assert.equal(fast.p.attack,null);
+assert.equal(fast.p.mobility,null);
+assert.equal(fast.p.attack,'light');
 const buffered=match();buffered.q.x=850;
 buffered.p.attack='kick';buffered.p.age=attackTiming.kick.duration-9;
-input.clear();input.press('j');input.press('k');frame(buffered);
+input.clear();input.press(' ');frame(buffered);
 assert.equal(buffered.p.mobility?.kind,'roll');
-input.release('j');input.release('k');
+input.release(' ');
 for(let i=0;i<12;i++)frame(buffered);
 assert.equal(buffered.p.mobility?.kind,'roll','a late recovery roll fires at the next legal frame');
 const aerial=match();aerial.q.x=850;
 aerial.p.y=14;aerial.p.vy=-8;
-input.clear();input.press('j');input.press('k');frame(aerial);
+input.clear();input.press(' ');frame(aerial);
 assert.equal(aerial.p.mobility,null);
 input.clear();frame(aerial);frame(aerial);
 assert.equal(aerial.p.mobility?.kind,'roll','a roll buffered just before landing still executes');
-console.log('Fast taps, bite-sized jump, instant startup, lenient chord and buffered rolls passed.');
+console.log('Fast taps, bite-sized jump, instant startup, Space roll and buffered rolls passed.');
 
 
 const lowGuard=match();
@@ -220,7 +220,7 @@ for(const direction of ['a','d','arrowleft','arrowright']){
  }
  assert(jumps>=3&&landings>=2,direction+' keeps jumping while held');
  const roll=start(0,1);
- advance(roll,keys(direction,'j','k'),cpu);
+ advance(roll,keys(direction,' '),cpu);
  assert.equal(roll.p.mobility?.dir,['a','arrowleft'].includes(direction)?-1:1);
 }
 const solo=start(0,1);
@@ -232,17 +232,17 @@ for(let tick=0;tick<110;tick++){
 assert.equal(soloJumps,1);
 const queuedDirection=match();
 queuedDirection.p.y=12;queuedDirection.p.vy=-8;
-advance(queuedDirection,keys('arrowleft','j','k'),cpu);
+advance(queuedDirection,keys('arrowleft',' '),cpu);
 advance(queuedDirection,keys(),cpu);
 advance(queuedDirection,keys(),cpu);
 assert.equal(queuedDirection.p.mobility?.dir,-1);
 assert.equal(queuedDirection.p.mobility?.cross,false);
 const rapidTurn=match();
-advance(rapidTurn,keys('a','arrowright','j','k'),cpu);
+advance(rapidTurn,keys('a','arrowright',' '),cpu);
 assert.equal(rapidTurn.p.mobility?.dir,1);
 const tappedTurn=match();
 const shortInput=createInputBuffer();
-for(const key of ['arrowleft','j','k']){shortInput.press(key);shortInput.release(key);}
+for(const key of ['arrowleft',' ']){shortInput.press(key);shortInput.release(key);}
 const turn=shortInput.sample();
 advance(tappedTurn,turn.held,cpu,turn.pressed);
 assert.equal(tappedTurn.p.mobility?.dir,-1);
@@ -260,3 +260,19 @@ for(const button of ['j','k']){
  }
 }
 console.log('Movement, jump and guard respond directly after either attack.');
+
+for(const [key,type] of [['j','light'],['k','kick']]){
+ const g=match();g.q.x=875;
+ const duration=attackTiming[type].duration;
+ for(let i=0;i<duration*2;i++){
+  const next=keys(key);
+  advance(g,next,cpu,next);
+  assert.equal(g.p.age,i%duration+1);
+  assert.equal(g.p.mobility,null);
+ }
+}
+const both=match();
+advance(both,keys('j','k'),cpu);
+assert.equal(both.p.mobility,null);
+assert.equal(both.p.attack,'kick');
+console.log('Rapid presses respect the full return animation. J+K stays an attack.');

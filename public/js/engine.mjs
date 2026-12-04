@@ -5,9 +5,9 @@ export const roster = [
 ];
 export const controls=['a','d','s','arrowdown','arrowleft','arrowright','arrowup','w','j','k','l',' ','enter']
 export const mobilityTiming={dash:12,roll:20};
-const dashTapWindow=18, chordWindow=7, rollBuffer=14;
+const dashTapWindow=18, rollBuffer=14;
 const jumpImpulse=21.5, gravity=1.16;
-export const attackTiming = {light: {active:3, duration:16}, kick: {active:5, duration:22}};
+export const attackTiming = {light: {active:3, duration:18}, kick: {active:5, duration:26}};
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 export function createInputBuffer(){
  const held=new Set(),presses=new Set();
@@ -19,7 +19,7 @@ export function createInputBuffer(){
  };
 }
 export function start(player,rival){
- const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},attackTaps:{j:-100,k:-100},rollQueued:-100,rollDirection:0,pendingAttack:null});
+ const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
  return {p:fighter(player,275,1),q:fighter(rival,685,-1),ticks:0,aiReadyAt:120,flash:null,result:null,over:0,events:[]};
 }
 function strike(f,type){
@@ -47,8 +47,8 @@ function horizontal(keys){
 }
 function act(f,opponent,keys,tick,canRoll=true,presses=null){
  const guard=keys.has('l'), down=keys.has('s')||keys.has('arrowdown');
- const jump=keys.has(' ')||keys.has('arrowup')||keys.has('w');
- const jumpPressed=presses?(presses.has(' ')||presses.has('arrowup')||presses.has('w')):jump&&!f.jumpHeld;
+ const jump=keys.has('arrowup')||keys.has('w');
+ const jumpPressed=presses?(presses.has('arrowup')||presses.has('w')):jump&&!f.jumpHeld;
  if(canRoll&&f.attack&&!f.y&&(jumpPressed||guard)){
    f.attack=null;f.pendingAttack=null;
  }
@@ -68,21 +68,16 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
  const punchTap=tapped('j',f.punchHeld),kickTap=tapped('k',f.kickHeld);
  f.jumpHeld=jump;f.punchHeld=keys.has('j');f.kickHeld=keys.has('k');
  if(canRoll){
-   if(punchTap)f.attackTaps.j=tick;
-   if(kickTap)f.attackTaps.k=tick;
-   const chord=(punchTap||kickTap)&&(
-    f.punchHeld&&f.kickHeld||tick-Math.min(f.attackTaps.j,f.attackTaps.k)<=chordWindow
-   );
-   if(chord){
+   const rollTap=tapped(' ',f.rollHeld);
+   f.rollHeld=keys.has(' ');
+   if(rollTap){
      f.rollQueued=tick+rollBuffer;
      f.rollDirection=tapDirection||direction;
-     f.attackTaps.j=f.attackTaps.k=-100;
      f.pendingAttack=null;
    }
-   const startup=f.attack&&f.age<attackTiming[f.attack].active-1;
    const canCancelDash=f.mobility?.kind==='dash';
    if(f.rollQueued>=tick&&!f.y&&!f.stun&&!f.dizzy&&!f.mobilityLock&&
-    (ready||startup)&&(!f.mobility||canCancelDash)){
+    (!f.mobility||canCancelDash)){
      beginMobility(f,'roll',f.rollDirection||direction||(opponent.x>=f.x?1:-1),opponent);return;
    }
  }
@@ -102,17 +97,19 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
  if(f.attack&&f.y&&down&&f.age<attackTiming[f.attack].active)f.aim='dive';
  const attack=kickTap?'kick':punchTap?'light':null;
  if(f.rollQueued>=tick)return;
- if(ready&&f.attack&&(f.block||f.move||(down&&f.aim==='normal'))&&canRoll)f.attack=null;
- if(attack){
-   if(ready&&!f.block){f.pendingAttack=null;strike(f,attack);}
-   else if(canRoll&&f.attack&&attackTiming[f.attack].active-f.age<=7)
-     f.pendingAttack={type:attack,until:tick+8,down};
+ if(f.block)f.pendingAttack=null;
+ if(attack&&!f.block&&tick>=f.nextAttackAt-4){
+   f.pendingAttack={type:attack,down};
  }
- if(f.pendingAttack&&tick>f.pendingAttack.until)f.pendingAttack=null;
- if(f.pendingAttack&&ready&&!f.block){
-   const pending=f.pendingAttack;f.pendingAttack=null;
-   f.down=down||pending.down;strike(f,pending.type);f.down=down;
+ if(f.pendingAttack&&tick>=f.nextAttackAt&&ready&&!f.block){
+   const pending=f.pendingAttack;
+   f.pendingAttack=null;
+   f.down=down||pending.down;
+   strike(f,pending.type);
+   f.nextAttackAt=tick+attackTiming[pending.type].duration;
+   f.down=down;
  }
+
 }
 function canHit(f,t){
  if(t.mobility?.kind==='roll'&&(t.mobility.cross||t.mobility.age>=3&&t.mobility.age<t.mobility.duration-3))return false;

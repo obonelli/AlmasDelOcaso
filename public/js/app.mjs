@@ -114,7 +114,8 @@ function draw(ctx,g,intro=introLength){
  for(const f of [g.p,g.q]){
   const color=roster[f.id].color, y=ground-f.y;
   const active=attackTiming[f.attack]?.active??0;
-  const attacking=f.attack&&f.age>=active&&f.age<active+8;
+  const extension=f.attack?Math.min(1,f.age/active):0;
+  const recovery=f.attack?Math.max(0,(f.age-active)/(attackTiming[f.attack].duration-active)):0;
   const idlePose=f.y?airbornePose(f):f.landing?'land':f.crouch?'crouch':f.walk?'walkFlow'+Math.floor(f.walk/3.8)%8:'guard';
   let pose=!f.hp?'hurt':f.dizzy?'dizzy'+Math.floor(f.dizzy/7)%2:f.stun?'hurt':f.block?(f.crouch?'lowGuard':'block'):f.attack?attackSprite(f):idlePose;
   let visualFace=f.face;
@@ -125,7 +126,7 @@ function draw(ctx,g,intro=introLength){
    pose=kind==='roll'?rollSequence[phase]:(forward?'dashForward':'dashBack')+phase;
    if(kind==='roll')visualFace=dir;
   }
-  const lean=attacking?(f.attack==='kick'?20:15):0;
+  const lean=(f.attack==='kick'?20:15)*extension*(1-recovery)*(1-recovery);
   shade(ctx,f.x,ground+1,Math.max(24,56-f.y*.23),Math.max(.19,.82-f.y*.016));
   if(!f.y && f.walk && pose.startsWith('walkFlow')){
    shade(ctx,f.x-31,ground,20,.63);shade(ctx,f.x+31,ground,20,.63);
@@ -327,8 +328,8 @@ function App(){
            intro>=120?h('div',{className:'banter '+(intro>=rivalCue?'rival':'')},h('strong',null,roster[intro>=rivalCue?match.q.id:match.p.id].name),fighterLines[intro>=rivalCue?match.q.id:match.p.id]):null),
       snapshot.result&&h('div',{className:'result'},h('h2',null,snapshot.result),h('button',{className:'primary',onClick:duel},'Revancha'),h('button',{className:'plain',onClick:rosterBack},'Elegir combatiente'))):
     h(Roster,{pick,rival,confirmed,rivalConfirmed,onMove:select,onChoose:i=>select(i,true),onLaunch:duel})),
-  match&&h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑ / ␣','Saltar','arrowup'],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['L','Bloquear','l']].map(([key,label,code])=>
+  match&&h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑','Saltar','arrowup'],['Espacio','Rodar',' '],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['L','Bloquear','l']].map(([key,label,code])=>
    h('button',{type:'button',key:code,disabled:!match||!!snapshot.result, className:'control',onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);input.current.press(code);},onPointerUp:()=>input.current.release(code),onPointerCancel:()=>input.current.release(code),onLostPointerCapture:()=>input.current.release(code)},h('kbd',null,key),label))),
-  match&&h('p',{className:'hint'},'Doble toque ←/→ o A/D para dash. Dirección + J + K para rodar. Mantén W + A/D para encadenar saltos.'));
+  match&&h('p',{className:'hint'},'Doble toque ←/→ o A/D para dash. Espacio para rodar hacia el rival. Mantén la dirección contraria para alejarte. Mantén W + A/D para encadenar saltos.'));
 }
 ReactDOM.render(h(App),document.getElementById('root'));
