@@ -192,12 +192,47 @@ function draw(ctx,g,intro=introLength){
   if(fx.parry){ctx.save();ctx.globalAlpha=Math.min(1,fx.life/13);ctx.fillStyle='#aefff1';ctx.strokeStyle='#11232b';ctx.lineWidth=5;ctx.font='bold 27px system-ui';ctx.textAlign='center';ctx.strokeText('PARRY',fx.x,255-fx.y);ctx.fillText('PARRY',fx.x,255-fx.y);ctx.restore();}
  }
 }
+// Each entry holds one complete sprite until the next pose is ready.
+const idleCycle=[[0,1024],[1,576],[2,768],[1,768],[3,128],[0,896],[1,512],
+ [4,192],[5,192],[6,192],[7,192],[8,192],[4,192],[0,576]];
+function MenuPortrait({id,side,confirmed}){
+ const surface=useRef(null);
+ useEffect(()=>{
+  const canvas=surface.current,ctx=canvas.getContext('2d');
+  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+  let timer,disposed=false,generation=0;
+  function run(){
+   clearTimeout(timer);
+   const version=++generation;
+   let index=side==='right'?2:0;
+   const animated=!confirmed&&!motion.matches;
+   function show(){
+    if(disposed||generation!==version)return;
+    const [pose,delay]=idleCycle[index];
+    const art=menuPreviews[id][confirmed?'menuReady':menuIdle[animated?pose:0]];
+    function paintFrame(){
+     if(disposed||generation!==version||!valid(art))return;
+     ctx.clearRect(0,0,240,240);
+     ctx.drawImage(art,0,0,240,240);
+     if(animated){
+      index=(index+1)%idleCycle.length;
+      timer=setTimeout(show,delay);
+     }
+    }
+    if(valid(art))paintFrame();
+    else art.decode().then(paintFrame).catch(()=>{});
+   }
+   show();
+  }
+  run();motion.addEventListener('change',run);
+  return()=>{disposed=true;clearTimeout(timer);motion.removeEventListener('change',run);};
+ },[id,side,confirmed]);
+ return h('div',{className:'contender-art'},h('canvas',{ref:surface,width:240,height:240,'aria-hidden':true}));
+}
 function contender(id,side,confirmed){
- const f=roster[id], name=names[id];
+ const f=roster[id];
  return h('figure',{className:'contender '+side,style:{'--fighter':f.color}},
-  h('div',{key:name+'-'+confirmed,className:'contender-art'+(confirmed?' confirmed':' casual')},
-    confirmed?h('img',{src:menuPreviews[id].menuReady.src,alt:''}):
-     menuIdle.map((pose,i)=>h('img',{key:pose,className:'menu-frame frame-'+i,src:menuPreviews[id][pose].src,alt:''}))),
+  h(MenuPortrait,{id,side,confirmed}),
   h('figcaption',null,h('strong',null,f.name),h('small',null,f.title)));
 }
 function Roster({pick,rival,confirmed,rivalConfirmed,onMove,onChoose,onLaunch}){
