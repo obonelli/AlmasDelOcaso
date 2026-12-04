@@ -180,7 +180,7 @@ function draw(ctx,g,intro=introLength){
    visualFace=f.cast.dir;
   }
   if(f.grabPose)pose=f.grabPose;
-  const lean=(f.attack==='punchHeavy'&&f.aim==='normal'?24:attackTiming[f.attack]?.kick?20:15)*extension*(1-recovery)*(1-recovery);
+  const lean=(f.attack==='punchHeavy'&&f.aim==='normal'?24:attackTiming[f.attack]?.kick?(f.y?20:0):15)*extension*(1-recovery)*(1-recovery);
   shade(ctx,f.x,ground+1,Math.max(24,56-f.y*.23),Math.max(.19,.82-f.y*.016));
   if(!f.y && f.walk && pose.startsWith('walkFlow')){
    shade(ctx,f.x-31,ground,20,.63);shade(ctx,f.x+31,ground,20,.63);
@@ -265,9 +265,31 @@ function contender(id,side,confirmed){
   h(MenuPortrait,{id,side,confirmed}),
   h('figcaption',null,h('strong',null,f.name),h('small',null,f.title)));
 }
+const gameVersion='1.0.0';
+const techniqueRows=[
+ ['A / D · ← / →','Caminar'],['W / ↑','Saltar'],['S / ↓','Agacharse'],
+ ['U / I','Puño medio / fuerte'],['J / K','Patada media / fuerte'],
+ ['L','Guardia'],['S + L','Guardia baja'],['L al impacto','Parry'],
+ ['O + ← / →','Agarrar de cerca y lanzar'],
+ ['↓, luego ← / → + U / I','Proyectil · también con S y A/D'],
+ ['← ← / → →','Dash · también con A/D'],['Espacio','Rodar · añade una dirección para elegir el lado'],
+ ['↓ + ataque','Ataque bajo o en picada durante el salto']
+];
+function Techniques({fighter}){
+ const dialog=useRef(null);
+ return h(React.Fragment,null,
+  h('button',{className:'tech-trigger',type:'button','aria-haspopup':'dialog',onClick:()=>dialog.current.showModal()},'Técnicas'),
+  h('dialog',{className:'tech-dialog',ref:dialog,'aria-labelledby':'tech-title',onClick:e=>{if(e.target===dialog.current)dialog.current.close();}},
+   h('div',{className:'tech-body'},
+    h('div',{className:'tech-head'},h('div',null,h('small',null,fighter.name),h('h2',{id:'tech-title'},'Técnicas')),
+     h('button',{type:'button','aria-label':'Cerrar técnicas',onClick:()=>dialog.current.close()},'×')),
+    h('dl',null,techniqueRows.map(([key,move])=>h('div',{key},h('dt',null,h('kbd',null,key)),h('dd',null,move)))))));
+}
 function Roster({pick,rival,confirmed,rivalConfirmed,onMove,onChoose,onLaunch}){
  const cursor=confirmed?rival:pick;
  return h('div',{className:'versus-select'},
+  h('small',{className:'game-version'},'v'+gameVersion),
+  confirmed&&h(Techniques,{fighter:roster[pick]}),
   contender(pick,'left',confirmed),contender(rival,'right',rivalConfirmed),
   h('div',{className:'draft'},h('div',{className:'roster-grid',role:'group','aria-label':confirmed?'Selecciona al oponente':'Selecciona a tu personaje'},roster.map((f,i)=>
    h('button',{key:f.name,className:'roster-tile',style:{'--fighter':f.color},'data-locked':confirmed&&(i===pick||rivalConfirmed&&i===rival),
@@ -354,6 +376,8 @@ function App(){
  useEffect(()=>{
   if(match)return;
   function menuKey(e){
+   if(document.querySelector('.tech-dialog[open]'))return;
+   if(e.target.closest?.('.tech-trigger')&&(e.key==='Enter'||e.key===' '))return;
    if(e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.target instanceof HTMLInputElement)return;
    const key=e.key;
    const current=confirmed?rival:pick;
@@ -449,8 +473,7 @@ function App(){
       snapshot.roundResult&&!snapshot.result&&h('div',{className:'result'},h('h2',null,snapshot.roundResult==='Empate'?'Empate':roster[snapshot.roundResult==='Victoria'?match.p.id:match.q.id].name+' gana el round')),
       snapshot.result&&h('div',{className:'result'},h('h2',null,snapshot.result),h('button',{className:'primary',onClick:duel},'Revancha'),h('button',{className:'plain',onClick:rosterBack},'Elegir combatiente'))):
     h(Roster,{pick,rival,confirmed,rivalConfirmed,onMove:select,onChoose:i=>select(i,true),onLaunch:duel})),
-  match&&h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑','Saltar','arrowup'],['Espacio','Rodar',' '],['↓','Agacharse','arrowdown'],['U','Puño medio','u'],['I','Puño fuerte','i'],['O','Agarre','o'],['J','Patada media','j'],['K','Patada fuerte','k'],['L','Guardia','l']].map(([key,label,code])=>
-   h('button',{type:'button',key:code,disabled:!match||!!snapshot.result, className:'control',onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);input.current.press(code);},onPointerUp:()=>input.current.release(code),onPointerCancel:()=>input.current.release(code),onLostPointerCapture:()=>input.current.release(code)},h('kbd',null,key),label))),
-  match&&h('p',{className:'hint'},'Proyectil: ↓, luego ←/→ + U/I (o S, luego A/D + puño). O de cerca para agarrar. Elige ←/→ al conectar. Doble toque ←/→ o A/D para dash. Espacio para rodar hacia el rival. Mantén la dirección contraria para alejarte. Mantén W + A/D para encadenar saltos.'));
+  match&&h('footer',{className:'touch-controls'},[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑','Saltar','arrowup'],['Espacio','Rodar',' '],['↓','Agacharse','arrowdown'],['U','Puño medio','u'],['I','Puño fuerte','i'],['O','Agarre','o'],['J','Patada media','j'],['K','Patada fuerte','k'],['L','Guardia','l']].map(([key,label,code])=>
+   h('button',{type:'button',key:code,disabled:!match||!!snapshot.result, className:'control',onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);input.current.press(code);},onPointerUp:()=>input.current.release(code),onPointerCancel:()=>input.current.release(code),onLostPointerCapture:()=>input.current.release(code)},h('kbd',null,key),label))));
 }
 ReactDOM.render(h(App),document.getElementById('root'));

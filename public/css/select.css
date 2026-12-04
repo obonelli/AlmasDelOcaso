@@ -45,3 +45,15 @@
 @media(max-width:760px){.draft{padding-bottom:54px}}
 
 .timer .round-score{display:block;font-size:.8rem;line-height:1.2;white-space:nowrap}
+
+.game-version{z-index:2;position:absolute;top:16px;right:20px;font:600 .75rem monospace;letter-spacing:.08em;color:#edcbb4}
+.tech-trigger{z-index:2;position:absolute;left:50%;top:18px;translate:-50% 0;background:#281d33;color:#fff0df;border:1px solid #be836b;border-radius:4px;padding:7px 18px}
+.tech-dialog{box-sizing:border-box;width:min(420px,92vw);max-height:80dvh;padding:0;color:#f5eef9;background:#1f162a;border:1px solid #ba896e;border-radius:9px;box-shadow:0 20px 64px #07040caa}
+.tech-dialog::backdrop{background:#100a18ac}
+.tech-body{padding:16px 20px}
+.tech-head,.tech-body dl>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.tech-head{padding-bottom:9px;border-bottom:2px solid #b27fa7}
+.tech-head small{color:#efba96}.tech-head h2{margin:0;font-size:1.7rem}.tech-head button{font-size:1.4rem;color:#eedce7;background:#39283d;border:1px solid #75566f;border-radius:4px}
+.tech-body dl{margin:5px 0 0}.tech-body dl>div{padding:6px 0;border-bottom:1px solid #453447;font-size:.84rem}.tech-body dd{margin:0;text-align:right}.tech-body kbd{color:#ffd3aa;font-size:.78rem}
+.touch-controls{display:none}
+@media (any-pointer:coarse){.touch-controls{display:grid}}

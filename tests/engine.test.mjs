@@ -173,7 +173,7 @@ assert.equal(fast.p.attack,'punchMedium');
 const buffered=match();buffered.q.x=850;
 buffered.p.attack='kick';buffered.p.age=attackTiming.kick.duration-9;
 input.clear();input.press(' ');frame(buffered);
-assert.equal(buffered.p.mobility?.kind,'roll');
+assert.equal(buffered.p.mobility,null);
 input.release(' ');
 for(let i=0;i<12;i++)frame(buffered);
 assert.equal(buffered.p.mobility?.kind,'roll','a late recovery roll fires at the next legal frame');
@@ -254,9 +254,9 @@ for(const button of ['u','j']){
   advance(g,keys(button),cpu);
   const before=g.p.x;
   advance(g,keys(action),cpu);
-  if(action==='w')assert(g.p.y>0);
-  if(action==='l')assert(g.p.block);
-  if(action==='d')assert(g.p.x>before);
+  if(action==='w')assert.equal(g.p.y>0,button==='u');
+  if(action==='l')assert.equal(g.p.block,button==='u');
+  if(action==='d')assert.equal(g.p.x>before,button==='u');
  }
 }
 console.log('Movement, jump and guard respond directly after either attack.');
@@ -464,5 +464,18 @@ for(let id=0;id<3;id++)for(const [key,type] of [['i','punchHeavy'],['k','kickHea
   assert.equal(g.p.aim,aim);assert.equal(g.p.attack,type);
   for(let i=1;i<attackTiming[type].active+4;i++)advance(g,keys(),cpu);
   assert(g.q.hp<100,id+' '+type+' '+aim);
+ }
+}
+
+for(const key of ['j','k','l']){
+ for(const side of ['a','d','arrowleft','arrowright']){
+  const g=start(0,1);g.aiReadyAt=1000;
+  advance(g,keys(side),cpu);const x=g.p.x;
+  const ticks=key==='l'?40:attackTiming[key==='j'?'kickMedium':'kickHeavy'].duration;
+  for(let i=0;i<ticks;i++){
+   advance(g,i===3?keys(key):keys(key,side),cpu);
+   assert.equal(g.p.x,x,key+' sliding with '+side);
+  }
+  advance(g,keys(side),cpu);assert.notEqual(g.p.x,x);
  }
 }

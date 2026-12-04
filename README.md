@@ -28,3 +28,7 @@ En Vercel importa el repositorio desde GitHub. La configuración sirve `public/`
 - O para agarrar de frente a corta distancia. Al conectar, usa izquierda o derecha para lanzar. El parry aturde 1 segundo y el tercero consecutivo, 3 segundos.
 
 - Para disparar, pulsa abajo y luego izquierda o derecha con U o I. También funciona con S y luego A o D con cualquiera de los dos puños. Itza lanza una media luna ondulante (8), David un dardo veloz (5) y María una llamarada a la altura del puño (10). Los valores entre paréntesis indican daño sin bloqueo.
+
+## Versiones
+
+La primera versión numerada es 1.0.0. Antes de publicar cada actualización, ajusta gameVersion en public/js/app.mjs. Sube el último número para correcciones, el intermedio para funciones compatibles y el primero para cambios incompatibles. Al subir un número, reinicia a cero los que quedan a su derecha.
