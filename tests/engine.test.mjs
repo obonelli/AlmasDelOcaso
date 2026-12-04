@@ -329,7 +329,7 @@ for(let id=0;id<3;id++){
   advance(g,keys('i'),cpu);
   for(let i=0;i<4;i++)advance(g,keys(dir<0?'a':'d'),cpu);
   assert.equal(g.grapple.dir,dir);
-  for(let i=0;i<34;i++)advance(g,keys(dir<0?'d':'a'),cpu);
+  for(let i=0;i<75&&g.q.grabPose!=='knockdown';i++)advance(g,keys(dir<0?'d':'a'),cpu);
   assert.equal(g.q.grabPose,'knockdown');
   assert.equal(g.q.hp,91);
   for(let i=0;i<15;i++)advance(g,keys(),cpu);
@@ -343,3 +343,32 @@ for(const [x,face] of [[650,1],[345,1]]){
  assert.equal(g.grapple,null);assert.equal(g.q.hp,100);
 }
 console.log('All three grab, throw in either direction and land once; rear and distant attempts miss.');
+
+for(const dir of [-1,1]){
+ for(let id=0;id<3;id++){
+  const g=start(id,(id+1)%3);
+  g.p.x=dir>0?730:230;g.q.x=g.p.x+dir*78;g.p.face=dir;
+  const poses=new Set();let cracks=0;
+  for(let i=0;i<80;i++){
+   advance(g,i===0?keys('i'):keys(),cpu);
+   if(g.p.grabPose)poses.add(g.p.grabPose);
+   if(g.events.includes('glass'))cracks++;
+  }
+  assert.equal(cracks,1);assert.equal(g.wallImpact.dir,dir);
+  for(let i=0;i<5;i++)assert(poses.has('signature'+i));
+  assert.equal(g.q.hp,91);
+ }
+ for(const key of ['k','j']){
+  const g=match();g.q.x=dir>0?882:78;g.p.x=g.q.x-dir*78;g.p.face=dir;
+  let cracks=0;
+  for(let i=0;i<22;i++){advance(g,i===0?keys(key):keys(),cpu);if(g.events.includes('glass'))cracks++;}
+  assert.equal(cracks,1);assert.equal(g.wallImpact.dir,dir);
+ }
+}
+console.log('Signature frames and single wall impacts passed on both sides for throws, punches and kicks.');
+
+for(const dir of [-1,1]){
+ const g=match();g.p.x=dir>0?890:70;g.q.x=480;g.p.face=dir;
+ for(let i=0;i<6;i++)advance(g,i===0?keys('k'):keys(),cpu);
+ assert.equal(g.wallImpact.dir,dir);assert.equal(g.q.hp,100);
+}

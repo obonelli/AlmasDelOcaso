@@ -19,8 +19,8 @@ export function createInputBuffer(){
  };
 }
 export function start(player,rival){
- const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},grabHeld:false,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
- return {p:fighter(player,275,1),q:fighter(rival,685,-1),round:1,wins:[0,0],roundResult:null,ticks:0,aiReadyAt:120,grapple:null,flash:null,result:null,over:0,events:[]};
+ const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},grabHeld:false,push:0,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
+ return {p:fighter(player,275,1),q:fighter(rival,685,-1),round:1,wins:[0,0],roundResult:null,ticks:0,aiReadyAt:120,grapple:null,wallImpact:null,flash:null,result:null,over:0,events:[]};
 }
 function strike(f,type){
  if((f.attack && f.age<attackTiming[f.attack].active) || f.stun || f.block || f.dizzy || f.mobility)return;
@@ -136,12 +136,12 @@ function grabInput(f,target,keys,pressed,tick){
   f.grabAge=1;f.move=0;f.vx=0;f.block=false;f.parry=0;f.crouch=false;f.pendingAttack=null;f.rollQueued=-1;
  }
  if(!f.grabAge)return null;
- f.grabPose='grabReach';
+ f.grabPose=f.grabAge<4?'signature0':'grabReach';
  const distance=(target.x-f.x)*f.face;
  if(f.grabAge===5&&distance>0&&distance<=94&&!target.y&&!target.mobility){
   const dir=horizontal(pressed)||horizontal(keys)||f.face;
   for(const fighter of [f,target]){
-   fighter.grabAge=0;fighter.attack=null;fighter.pendingAttack=null;fighter.combo=0;
+   fighter.push=0;fighter.grabAge=0;fighter.attack=null;fighter.pendingAttack=null;fighter.combo=0;
    fighter.block=false;fighter.parry=0;fighter.vx=0;fighter.move=0;fighter.crouch=false;
    fighter.grabPose=null;fighter.dizzy=0;fighter.stun=0;fighter.rollQueued=-1;
   }
@@ -151,28 +151,45 @@ function grabInput(f,target,keys,pressed,tick){
  if(++f.grabAge>16){f.grabAge=0;f.grabPose=null;}
  return null;
 }
+const throwStyles=[
+ {hold:22,flight:33,lift:124,arc:136,range:278,step:4}, // Itza lifts the target before the crescent toss.
+ {hold:16,flight:24,lift:88,arc:90,range:326,step:28},  // David pivots underneath the target.
+ {hold:14,flight:20,lift:34,arc:50,range:380,step:55}   // María drives through with her shoulder.
+];
+function wallHit(g,dir,height){
+ g.wallImpact={dir,height,tick:g.ticks};
+ g.events.push('glass');
+}
 function animateGrab(g){
  const a=g.grapple,f=a.fromPlayer?g.p:g.q,t=a.fromPlayer?g.q:g.p;
- const age=++a.age,dir=a.dir;
- if(age<=12){
-  const turn=Math.max(0,(age-5)/7);
-  t.x=clamp(a.origin+(f.x+dir*52-a.origin)*turn,58,902);
-  t.y=24*Math.sin(turn*Math.PI/2);
-  f.face=age<8?a.startFace:dir;f.grabPose=age<8?'grabReach':'grabThrow';
-  t.face=-a.startFace;t.grabPose=age<5?'hurt':'thrown';
-  if(age===12){a.release=t.x;g.events.push('kickAir');}
+ const style=throwStyles[f.id],age=++a.age,dir=a.dir;
+ if(age===1)a.anchor=f.x;
+ if(age<=style.hold){
+  const u=age/style.hold,turn=u*u*(3-2*u);
+  f.x=clamp(a.anchor+dir*style.step*turn,58,902);
+  const pivot=f.id===1?Math.sin(Math.PI*u)*56*a.startFace:0;
+  t.x=clamp(a.origin+(f.x+dir*48-a.origin)*turn-pivot,58,902);
+  t.y=style.lift*(f.id===2?u*u:Math.sin(u*Math.PI/2));
+  f.face=u<.45?a.startFace:dir;
+  f.grabPose='signature'+Math.min(3,Math.floor(u*4));
+  t.face=-a.startFace;t.grabPose=u<.28?'hurt':'thrown';
+  if(age===style.hold){a.release=t.x;g.events.push('kickAir');}
  }else{
-  const u=Math.min(1,(age-12)/23);
-  t.x=clamp(a.release+dir*158*u,58,902);
-  t.y=24*(1-u)+340*u*(1-u);
-  t.face=-dir;t.grabPose=u<1?'thrown':age<44?'knockdown':'land';
-  f.grabPose=age<20?'grabThrow':null;
-  if(age===35){
+  const elapsed=age-style.hold,u=Math.min(1,elapsed/style.flight);
+  const dest=a.release+dir*style.range*(1-(1-u)**1.35);
+  t.y=style.lift*(1-u)+4*style.arc*u*(1-u);
+  if(!a.hitWall&&(dest<=58||dest>=902)){
+   a.hitWall=age;wallHit(g,dir,t.y+72);
+  }
+  const bounce=a.hitWall?16*Math.sin(Math.min(1,(age-a.hitWall)/12)*Math.PI):0;
+  t.x=clamp(dest,58,902)-dir*bounce;
+  t.face=-dir;t.grabPose=u<1?'thrown':elapsed<style.flight+9?'knockdown':'land';
+  f.grabPose=elapsed<=10?'signature4':null;
+  if(elapsed===style.flight){
    t.hp=Math.max(0,t.hp-9);g.events.push('land');
    g.flash={x:t.x,y:0,life:10,color:roster[f.id].color,low:true};
   }
-  if(age>=50){
-   // Leave room for both fighters if the throw ended against the wall.
+  if(elapsed>=style.flight+15){
    f.x=clamp(t.x-dir*Math.max(65,(t.x-f.x)*dir),58,902);
    f.face=dir;t.face=-dir;t.grabPose=null;g.grapple=null;
   }
@@ -241,6 +258,12 @@ export function advance(g, keys, random=Math.random, presses=null){
        f.vx+=(target-f.vx)*(grounded?.72:.54);
        if(Math.abs(f.vx)<.08)f.vx=0;
      }
+     if(f.push){
+      const next=f.x+f.push;
+      f.x=clamp(next,58,902);
+      if(next<=58||next>=902){wallHit(g,Math.sign(f.push),f.y+100);f.push=0;}
+      else{f.push*=.76;if(Math.abs(f.push)<.7)f.push=0;}
+     }
      f.x=clamp(f.x+f.vx,58,902);
    }
    const wasAirborne=f.y>0;
@@ -271,7 +294,13 @@ export function advance(g, keys, random=Math.random, presses=null){
    f.age++;
    if(!f.connected&&f.age>=timing.active&&f.age<timing.active+5){
      if(canHit(f,t)){f.connected=true;hits.push({f,t,kick,parry:t.block&&t.parry>0});}
-     else if(f.age===timing.active)g.events.push(kick?'kickAir':'punchAir');
+     else if(f.age===timing.active){
+      const [reach,height]=contactPoints[f.aim][f.attack][f.id];
+      const edgeDistance=f.face===1?960-f.x:f.x;
+      if(edgeDistance<=reach+(kick?20:15)){
+       wallHit(g,f.face,f.y+height);f.connected=true;
+      }else g.events.push(kick?'kickAir':'punchAir');
+     }
    }
    if(f.age>=timing.duration)f.attack=null;
  }
@@ -302,7 +331,14 @@ export function advance(g, keys, random=Math.random, presses=null){
     }
    }
    t.hp=Math.max(0,t.hp-(t.block?Math.ceil(damage*.23):damage));
-   t.x=clamp(t.x+f.face*(t.block?7:kick?26:16),58,902);
+   if(t.block)t.x=clamp(t.x+f.face*7,58,902);
+   else{
+    t.push=f.face*(kick?15:9);
+    if(t.x+f.face*(kick?12:7)<=58||t.x+f.face*(kick?12:7)>=902){
+     wallHit(g,f.face,t.y+100);t.push=0;
+    }
+    t.x=clamp(t.x+f.face*(kick?12:7),58,902);
+   }
    if(!t.block){t.grabAge=0;t.grabPose=null;t.stun=f===q?10:15;t.attack=null;t.pendingAttack=null;t.mobility=null;}
    g.events.push(t.block?'block':kick?'kick':'punch');
    g.flash={x:t.x-30*f.face,y:t.y,life:17,color:roster[f.id].color,block:t.block,low:t.crouch||f.aim==='low'};

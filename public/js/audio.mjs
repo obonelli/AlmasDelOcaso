@@ -22,6 +22,7 @@ export function playSound(ctx,name){
   case 'dash': noise(.14,.12,1800);break;
   case 'roll': noise(.25,.17,920);tone(155,63,.22,.08,'triangle');break;
   case 'jump': tone(156,460,.15,.07,'triangle');break;
+  case 'glass': noise(.14,.12,4200);tone(1830,970,.11,.065,'sine');tone(2680,1740,.17,.045,'sine',.042);break;
   case 'land': noise(.13,.13,390);tone(108,54,.12,.095);break;
   case 'punch': noise(.11,.24,1450);tone(141,59,.13,.15,'triangle');break;
   case 'kick': noise(.2,.27,1850);tone(112,37,.2,.21,'triangle');break;

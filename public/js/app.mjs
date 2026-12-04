@@ -22,7 +22,7 @@ const frames=(prefix,count)=>Array.from({length:count},(_,i)=>prefix+i);
 const rollSequence=['roll0','rollFlow0','rollFlow1','rollFlow2','rollFlow3','roll2'];
 const poses=['guard','windup','hurt','jump','land','block','intro','lowPunch','lowKick','divePunch','diveKick','dizzy0','dizzy1','crouch','lowGuard',
  ...frames('walkFlow',8),...frames('airFlow',4),...frames('punchFlow',4),...frames('kickFlow',4),...rollSequence,
- 'grabReach','grabThrow','thrown','knockdown',...frames('dashForward',3),...frames('dashBack',3)];
+ ...frames('signature',5),'grabReach','thrown','knockdown',...frames('dashForward',3),...frames('dashBack',3)];
 const sprites=names.map(n=>Object.fromEntries(poses.map(p=>[p,loadArt(fighterArt(n,p),'low')])));
 const motorcycle=loadArt(propArt('moto'));
 const mounted=loadArt(propArt('mounted'));
@@ -108,9 +108,37 @@ function attackSprite(f){
  if(after<8)return f.aim+(f.attack==='kick'?'Kick':'Punch');
  return f.y?airbornePose(f):f.crouch?'crouch':'guard';
 }
+function drawGlass(ctx,g){
+ const hit=g.wallImpact;
+ if(!hit)return;
+ const age=g.ticks-hit.tick;
+ if(age>=37)return;
+ const spread=Math.min(1,(age+1)/5);
+ ctx.save();ctx.translate(hit.dir>0?956:4,ground-hit.height);ctx.scale(-hit.dir,1);
+ ctx.globalAlpha=Math.min(1,(37-age)/16);
+ const glow=ctx.createRadialGradient(0,0,0,0,0,91);
+ glow.addColorStop(0,'#e9fbffbb');glow.addColorStop(.26,'#6af1ff44');glow.addColorStop(1,'#7460ff00');
+ ctx.fillStyle=glow;ctx.fillRect(-92,-92,184,184);
+ let prev=null;
+ for(let i=0;i<10;i++){
+  const angle=-1.53+i*.34+.06*Math.sin(hit.tick+i);
+  const dx=Math.cos(angle),dy=Math.sin(angle),r=spread*(58+34*Math.sin(i*2.4+1)**2);
+  const mid=[dx*r*.53,dy*r*.53+4*Math.cos(i)];
+  ctx.strokeStyle=i%3?'#c5faff':'#c7aeff';ctx.lineWidth=i%3?1.2:2.1;
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(dx*r*.22,dy*r*.22);ctx.lineTo(...mid);ctx.lineTo(dx*r,dy*r);ctx.stroke();
+  if(prev&&i%3!==0){ctx.beginPath();ctx.moveTo(...prev);ctx.lineTo(...mid);ctx.stroke();}
+  prev=mid;
+  const t=age/36;
+  ctx.save();ctx.translate(dx*(12+t*94),dy*(12+t*85)+48*t*t);
+  ctx.rotate(angle+t*(i%2?3:-4));ctx.fillStyle=i%2?'#aff9ffbb':'#c299ef99';
+  ctx.beginPath();ctx.moveTo(0,-3);ctx.lineTo(9+i%4,0);ctx.lineTo(-2,4);ctx.closePath();ctx.fill();ctx.restore();
+ }
+ ctx.restore();
+}
 function draw(ctx,g,intro=introLength){
  ctx.clearRect(0,0,960,520);
  if(intro<introLength){introDraw(ctx,g,intro);return;}
+ drawGlass(ctx,g);
  for(const f of [g.p,g.q]){
   const color=roster[f.id].color, y=ground-f.y;
   const active=attackTiming[f.attack]?.active??0;
@@ -135,10 +163,11 @@ function draw(ctx,g,intro=introLength){
   const resting=!f.grabPose&&f.hp&&!f.y&&!f.attack&&!f.stun&&!f.dizzy&&!f.landing&&!f.mobility&&(f.crouch||f.block||!f.walk);
   ctx.save();
   if(g.grapple&&pose==='thrown'){
-   const u=Math.min(1,Math.max(0,(g.grapple.age-9)/26));
+   const owner=g.grapple.fromPlayer?g.p:g.q;
+   const u=Math.min(1,g.grapple.age/[55,40,34][owner.id]);
    const pivot=y-65;
    ctx.translate(f.x,pivot);
-   ctx.rotate(g.grapple.dir*Math.sin(Math.PI*u)*[.38,.55,.46][f.id]);
+   ctx.rotate(g.grapple.dir*Math.sin(Math.PI*u)*[.55,2.6,.32][owner.id]);
    ctx.translate(-f.x,-pivot);
   }
   paint(ctx,f.id,pose,f.x+lean*f.face,y,visualFace,resting?g.ticks:null);
