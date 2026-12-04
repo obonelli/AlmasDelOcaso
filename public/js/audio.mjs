@@ -1,0 +1,34 @@
+export function playSound(ctx,name){
+ if(!ctx||ctx.state!=='running')return;
+ const now=ctx.currentTime;
+ const tone=(from,to,len,vol,type='sine',delay=0)=>{
+  const t=now+delay,o=ctx.createOscillator(),g=ctx.createGain();
+  o.type=type;o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+len);
+  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+.009);
+  g.gain.exponentialRampToValueAtTime(.0001,t+len);
+  o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+len);
+ };
+ const noise=(len,vol,high)=>{
+  const buf=ctx.createBuffer(1,Math.round(ctx.sampleRate*len),ctx.sampleRate), samples=buf.getChannelData(0);
+  for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+  const src=ctx.createBufferSource(), filter=ctx.createBiquadFilter(), gain=ctx.createGain();
+  src.buffer=buf;filter.type='lowpass';filter.frequency.value=high;
+  gain.gain.setValueAtTime(vol,now);gain.gain.exponentialRampToValueAtTime(.0001,now+len);
+  src.connect(filter).connect(gain).connect(ctx.destination);src.start(now);
+ };
+ switch(name){
+  case 'jump': tone(156,460,.15,.07,'triangle');break;
+  case 'land': noise(.13,.13,390);tone(108,54,.12,.095);break;
+  case 'punch': noise(.11,.24,1450);tone(141,59,.13,.15,'triangle');break;
+  case 'kick': noise(.2,.27,1850);tone(112,37,.2,.21,'triangle');break;
+  case 'punchAir': noise(.10,.13,2700);break;
+  case 'kickAir': noise(.15,.15,1600);break;
+  case 'parry': tone(810,1330,.16,.11,'triangle');tone(1540,1220,.21,.07,'sine',.03);break;
+  case 'dizzy': tone(680,235,.34,.135,'triangle');tone(320,172,.35,.09,'sine',.12);break;
+  case 'block': noise(.09,.12,3300);tone(760,440,.13,.08,'triangle');break;
+  case 'motor': tone(45,90,.71,.16,'sawtooth');tone(90,49,.58,.085,'triangle',.58);break;
+  case 'round': tone(330,330,.18,.10,'triangle');tone(440,440,.19,.10,'triangle',.17);break;
+  case 'fight': tone(523,523,.22,.12,'triangle');tone(784,660,.35,.09,'triangle',.05);break;
+  case 'finish': tone(390,190,.32,.11,'triangle');tone(230,130,.5,.085,'triangle',.11);break;
+ }
+}
