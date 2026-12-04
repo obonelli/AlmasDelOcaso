@@ -3,7 +3,7 @@ export const roster = [
  {name:'David', title:'Sombra nocturna', color:'#77d9ff', speed:5.5, reach:98, power:5},
  {name:'María', title:'Llama del alba', color:'#ff987d', speed:4.3, reach:132, power:7}
 ];
-export const controls=['a','d','s','arrowdown','arrowleft','arrowright','arrowup','w','u','i','o','j','k','l','p','ñ',' ','enter']
+export const controls=['a','d','s','arrowdown','arrowleft','arrowright','arrowup','w','u','i','o','j','k','l',' ','enter']
 export const mobilityTiming={dash:12,roll:20};
 const dashTapWindow=18, rollBuffer=14;
 const jumpImpulse=21.5, gravity=1.16;
@@ -15,7 +15,7 @@ export const attackTiming={
  kickMedium:{active:7,duration:32,bonus:5,kick:true},
  kickHeavy:{active:10,duration:40,bonus:8,kick:true}
 };
-const attackButtons=[['l','kickHeavy'],['k','kickMedium'],['j','kick'],['o','punchHeavy'],['i','punchMedium'],['u','light']];
+const attackButtons=[['k','kickHeavy'],['j','kickMedium'],['i','punchHeavy'],['u','punchMedium']];
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 export function createInputBuffer(){
  const held=new Set(),presses=new Set();
@@ -34,7 +34,8 @@ function strike(f,type){
  if((f.attack && f.age<attackTiming[f.attack].active) || f.stun || f.block || f.dizzy || f.mobility)return;
  f.attack=type;f.connected=false;
  f.age=0;
- f.aim=f.down?(f.y || f.vy>0?'dive':'low'):'normal';
+ const airborne=f.y>0||f.vy>0;
+ f.aim=f.down?(airborne?'dive':'low'):airborne?'air':'normal';
 }
 function beginMobility(f,kind,dir,opponent){
  const cross=kind==='roll'&&(opponent.x-f.x)*dir>0;
@@ -79,7 +80,7 @@ function advanceShots(g,hits){
 const motionWindow=20, punchWindow=18, chordGrace=3;
 function act(f,opponent,keys,tick,canRoll=true,presses=null){
  if(f.cast)return;
- const guard=keys.has('ñ'), down=keys.has('s')||keys.has('arrowdown');
+ const guard=keys.has('l'), down=keys.has('s')||keys.has('arrowdown');
  const jump=keys.has('arrowup')||keys.has('w');
  const jumpPressed=presses?(presses.has('arrowup')||presses.has('w')):jump&&!f.jumpHeld;
  if(canRoll&&f.attack&&!f.y&&(jumpPressed||guard)){
@@ -87,7 +88,7 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
  }
  const ready=(!f.attack||f.age>=attackTiming[f.attack].active)&&!f.stun&&!f.dizzy&&!f.mobility;
  const tapped=(key,repeated)=>presses?presses.has(key):keys.has(key)&&!repeated;
- const guardTap=tapped('ñ',f.guardHeld);
+ const guardTap=tapped('l',f.guardHeld);
  f.block=(guard||guardTap)&&ready&&!f.y;
  if(f.block&&guardTap&&canRoll)f.parry=6;
  if(!f.block)f.parry=0;
@@ -162,13 +163,20 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
 }
 // Contact points on the extended sprites, in arena pixels from the feet [forward, up].
 const contactPoints={
- normal:{punchMedium:[[109, 167], [102, 161], [100, 153]],punchHeavy:[[81, 227], [78, 227], [78, 228]],kickMedium:[[147, 136], [153, 127], [154, 133]],kickHeavy:[[148, 195], [149, 206], [157, 191]],light:[[120,166],[100,158],[112,150]],kick:[[120,143],[120,139],[120,134]]},
- low:{light:[[102,16],[103,16],[95,20]],kick:[[111,16],[111,16],[111,20]]},
+ normal:{punchMedium:[[109, 167], [102, 161], [100, 153]],punchHeavy:[[140, 151], [121, 150], [107, 138]],kickMedium:[[147, 136], [153, 127], [154, 133]],kickHeavy:[[148, 195], [149, 206], [157, 191]],light:[[120,166],[100,158],[112,150]],kick:[[120,143],[120,139],[120,134]]},
+ air:{punchHeavy:[[95, 112], [101, 112], [101, 105]],kickHeavy:[[150, 75], [158, 83], [163, 66]]},
+ low:{punchHeavy:[[125, 97], [133, 104], [109, 95]],kickHeavy:[[145, 13], [188, 26], [162, 24]],light:[[102,16],[103,16],[95,20]],kick:[[111,16],[111,16],[111,20]]},
  dive:{light:[[97,41],[101,40],[84,39]],kick:[[110,11],[109,34],[97,12]]}
 };
-function contactPoint(f){
+export function contactPoint(f){
+ const heavy=f.attack==='punchHeavy'||f.attack==='kickHeavy';
+ if(f.aim==='dive'&&heavy){
+  const [x,y]=contactPoints.air[f.attack][f.id],angle=.46;
+  return [x*Math.cos(angle)+(y-68)*Math.sin(angle),68+(y-68)*Math.cos(angle)-x*Math.sin(angle)];
+ }
  const points=contactPoints[f.aim];
- return (points[f.attack]??points[attackTiming[f.attack].kick?'kick':'light'])[f.id];
+ const family=attackTiming[f.attack].kick?'kick':'light';
+ return (points[f.attack]??points[family]??contactPoints.normal[f.attack])[f.id];
 }
 function canHit(f,t){
  if(t.mobility?.kind==='roll'&&(t.mobility.cross||t.mobility.age>=3&&t.mobility.age<t.mobility.duration-3))return false;
@@ -183,7 +191,7 @@ function canHit(f,t){
  return reach>=0&&reach-halfWidth<=tip&&h+radius>=0&&h-radius<=top;
 }
 function grabInput(f,target,keys,pressed,tick){
- const held=keys.has('p'),tap=pressed?pressed.has('p'):held&&!f.grabHeld;
+ const held=keys.has('o'),tap=pressed?pressed.has('o'):held&&!f.grabHeld;
  f.grabHeld=held;
  if(tap&&!f.cast&&!f.grabAge&&!f.attack&&!f.mobility&&!f.stun&&!f.dizzy&&!f.y&&tick>=f.nextAttackAt){
   f.grabAge=1;f.move=0;f.vx=0;f.block=false;f.parry=0;f.crouch=false;f.pendingAttack=null;f.rollQueued=-1;
@@ -275,10 +283,10 @@ export function advance(g, keys, random=Math.random, presses=null){
    if(rhythm<103)ai.add(q.x<p.x?'d':'a');
  }else if(g.ticks>=g.aiReadyAt&&!q.attack&&!q.stun&&!q.dizzy){
    const choice=random();
-   ai.add(gap<=90&&choice<.06?'p':choice<.12?'l':choice<.20?'k':choice<.32?'j':choice<.42?'o':choice<.56?'i':'u');
+   ai.add(gap<=90&&choice<.06?'o':choice<.16?'k':choice<.32?'j':choice<.48?'i':'u');
    g.aiReadyAt=g.ticks+112+Math.floor(random()*44);
  }else if(rhythm>=95&&rhythm<111){
-   ai.add('ñ');
+   ai.add('l');
    if(g.ticks%300>=150)ai.add('arrowdown');
  }
  if(!g.grapple){
@@ -291,7 +299,7 @@ export function advance(g, keys, random=Math.random, presses=null){
  let thrown=null;
  if(g.grapple){
   const grab=g.grapple,owner=grab.fromPlayer?p:q;
-  p.grabHeld=keys.has('p');
+  p.grabHeld=keys.has('o');
   animateGrab(g);
   if(g.grapple){
    const released=grab.age-throwStyles[owner.id].hold;

@@ -14,7 +14,7 @@ const g = match();
 for(const [i,duration] of [60,60,180].entries()){
  advance(g,keys(),cpu);
  incoming(g);
- advance(g,keys('ñ'),cpu);
+ advance(g,keys('l'),cpu);
  assert.equal(g.q.dizzy,duration);
  assert.equal(g.p.hp,100);
  assert.equal(g.q.parried,(i+1)%3);
@@ -26,11 +26,11 @@ assert.equal(g.q.dizzy,0);
 
 const reset = match();
 incoming(reset);
-advance(reset,keys('ñ'),cpu);
+advance(reset,keys('l'),cpu);
 assert.equal(reset.q.parried,1);
-for(let i=0;i<65;i++)advance(reset,keys('ñ'),cpu);
+for(let i=0;i<65;i++)advance(reset,keys('l'),cpu);
 incoming(reset);
-advance(reset,keys('ñ'),cpu);
+advance(reset,keys('l'),cpu);
 assert.equal(reset.q.parried,0);
 assert(reset.p.hp<100);
 assert(reset.events.includes('block'));
@@ -42,7 +42,7 @@ advance(hitReset,keys(),cpu);
 assert.equal(hitReset.q.parried,0);
 assert(hitReset.p.hp<100);
 
-for(const [button,type,active] of [['u','light',attackTiming.light.active],['j','kick',attackTiming.kick.active]]){
+for(const [button,type,active] of [['u','punchMedium',attackTiming.punchMedium.active],['j','kickMedium',attackTiming.kickMedium.active]]){
  const low=match();
  advance(low,keys('arrowdown',button),cpu);
  assert.equal(low.p.crouch,true);
@@ -54,7 +54,7 @@ for(const [button,type,active] of [['u','light',attackTiming.light.active],['j',
  const dive=match();
  dive.p.y=100;dive.p.vy=0;
  advance(dive,keys(button),cpu);
- assert.equal(dive.p.aim,'normal');
+ assert.equal(dive.p.aim,'air');
  advance(dive,keys('arrowdown'),cpu);
  for(let i=0;i<3;i++)advance(dive,keys(),cpu);
  assert.equal(dive.p.aim,'dive');
@@ -72,17 +72,17 @@ console.log('Parries, 60/180-tick stun, resets, low attacks, dive attacks and cr
 
 const pace=match();pace.q.x=800;
 advance(pace,keys('u'),cpu);
-assert.equal(pace.p.attack,'light');
+assert.equal(pace.p.attack,'punchMedium');
 assert.equal(pace.p.age,1);
-for(let i=1;i<attackTiming.light.duration;i++)advance(pace,keys(),cpu);
+for(let i=1;i<attackTiming.punchMedium.duration;i++)advance(pace,keys(),cpu);
 advance(pace,keys('j'),cpu);
-assert.equal(pace.p.attack,'kick');
-for(let i=0;i<attackTiming.light.duration+20;i++)advance(pace,keys('j'),cpu);
+assert.equal(pace.p.attack,'kickMedium');
+for(let i=0;i<attackTiming.punchMedium.duration+20;i++)advance(pace,keys('j'),cpu);
 assert.equal(pace.p.attack,null);
 advance(pace,keys(),cpu);
 advance(pace,keys('j'),cpu);
 for(let i=0;i<4;i++)advance(pace,keys(),cpu);
-assert.equal(pace.p.attack,'kick');
+assert.equal(pace.p.attack,'kickMedium');
 assert(attackTiming.kick.duration>attackTiming.light.duration);
 console.log('Arrow Up, attack recovery, and fresh presses passed.');
 
@@ -112,7 +112,7 @@ for(const side of [-1,1]){
  roll.p.x=side===1?60:900;roll.q.x=side===1?136:824;
  roll.p.face=side;roll.q.face=-side;
  advance(roll,keys('u'),cpu);
- assert.equal(roll.p.attack,'light');
+ assert.equal(roll.p.attack,'punchMedium');
  advance(roll,keys(' '),cpu);
  assert.equal(roll.p.mobility?.kind,'roll');
  assert(roll.events.includes('roll'));
@@ -164,12 +164,12 @@ while(sampled.p.y>0&&time<50){frame(sampled);time++;height=Math.max(height,sampl
 assert(time<42&&height>190&&height<225);
 const fast=match();fast.q.x=850;
 input.clear();input.press('u');input.release('u');frame(fast);
-assert.equal(fast.p.attack,'light');
+assert.equal(fast.p.attack,'punchMedium');
 assert.equal(fast.p.age,1);
 for(let i=0;i<4;i++)frame(fast);
 input.press('j');input.release('j');frame(fast);
 assert.equal(fast.p.mobility,null);
-assert.equal(fast.p.attack,'light');
+assert.equal(fast.p.attack,'punchMedium');
 const buffered=match();buffered.q.x=850;
 buffered.p.attack='kick';buffered.p.age=attackTiming.kick.duration-9;
 input.clear();input.press(' ');frame(buffered);
@@ -187,9 +187,9 @@ console.log('Fast taps, bite-sized jump, instant startup, Space roll and buffere
 
 
 const lowGuard=match();
-for(let i=0;i<7;i++)advance(lowGuard,keys('s','ñ'),cpu);
+for(let i=0;i<7;i++)advance(lowGuard,keys('s','l'),cpu);
 incoming(lowGuard);lowGuard.q.aim='low';
-advance(lowGuard,keys('s','ñ'),cpu);
+advance(lowGuard,keys('s','l'),cpu);
 assert(lowGuard.p.crouch&&lowGuard.p.block);
 assert(lowGuard.p.hp>90&&lowGuard.p.hp<100);
 assert(lowGuard.events.includes('block')&&lowGuard.flash.low);
@@ -249,19 +249,19 @@ assert.equal(tappedTurn.p.mobility?.dir,-1);
 console.log('Directional repeat jumps and rolls passed with both key layouts and buffered presses.');
 
 for(const button of ['u','j']){
- for(const action of ['w','ñ','d']){
+ for(const action of ['w','l','d']){
   const g=match();
   advance(g,keys(button),cpu);
   const before=g.p.x;
   advance(g,keys(action),cpu);
   if(action==='w')assert(g.p.y>0);
-  if(action==='ñ')assert(g.p.block);
+  if(action==='l')assert(g.p.block);
   if(action==='d')assert(g.p.x>before);
  }
 }
 console.log('Movement, jump and guard respond directly after either attack.');
 
-for(const [key,type] of [['u','light'],['j','kick']]){
+for(const [key,type] of [['u','punchMedium'],['j','kickMedium']]){
  const g=match();g.q.x=875;
  const duration=attackTiming[type].duration;
  for(let i=0;i<duration*2;i++){
@@ -274,7 +274,7 @@ for(const [key,type] of [['u','light'],['j','kick']]){
 const both=match();
 advance(both,keys('u','j'),cpu);
 assert.equal(both.p.mobility,null);
-assert.equal(both.p.attack,'kick');
+assert.equal(both.p.attack,'kickMedium');
 console.log('Rapid presses respect the full return animation. Simultaneous punch and kick stays an attack.');
 
 for(let fighter=0;fighter<3;fighter++){
@@ -309,24 +309,24 @@ for(const series of [[[90,40],[0,60],[50,0]],[[0,100],[0,90]]]){
 }
 console.log('Descending head contact, single-hit windows, draws and best-of-three results passed.');
 
-const chain=match();chain.ticks=0;chain.aiReadyAt=1000;chain.q.x=508;
-for(let i=0;i<6*attackTiming.light.duration;i++){
+const chain=match();chain.ticks=11;chain.aiReadyAt=1000;chain.q.x=508;
+for(let i=0;i<6*attackTiming.punchMedium.duration;i++){
  const input=keys('d','u');
  advance(chain,input,cpu,keys('u'));
 }
 assert.equal(chain.p.comboDisplay,6);
-assert.equal(chain.q.hp,64);
+assert.equal(chain.q.hp,52);
 for(let i=0;i<80;i++)advance(chain,keys(),cpu);
 assert(chain.ticks>=chain.p.comboHideAt);
 chain.q.x=chain.p.x+80;
-for(let i=0;i<3;i++)advance(chain,i===0?keys('u'):keys(),cpu);
+for(let i=0;i<5;i++)advance(chain,i===0?keys('u'):keys(),cpu);
 assert.equal(chain.p.combo,1);
-console.log('Six timed punches connect for 36 damage; the combo expires between exchanges.');
+console.log('Six timed punches connect for 48 damage; the combo expires between exchanges.');
 
 for(let id=0;id<3;id++){
  for(const dir of [-1,1]){
   const g=start(id,(id+1)%3);g.p.x=430;g.q.x=505;
-  advance(g,keys('p'),cpu);
+  advance(g,keys('o'),cpu);
   for(let i=0;i<4;i++)advance(g,keys(dir<0?'a':'d'),cpu);
   assert.equal(g.grapple.dir,dir);
   for(let i=0;i<75&&g.q.grabPose!=='knockdown';i++)advance(g,keys(dir<0?'d':'a'),cpu);
@@ -339,7 +339,7 @@ for(let id=0;id<3;id++){
 }
 for(const [x,face] of [[650,1],[345,1]]){
  const g=start(0,1);g.p.x=430;g.q.x=x;g.p.face=face;
- for(let i=0;i<18;i++)advance(g,keys('p'),cpu);
+ for(let i=0;i<18;i++)advance(g,keys('o'),cpu);
  assert.equal(g.grapple,null);assert.equal(g.q.hp,100);
 }
 console.log('All three grab, throw in either direction and land once; rear and distant attempts miss.');
@@ -350,7 +350,7 @@ for(const dir of [-1,1]){
   g.p.x=dir>0?730:230;g.q.x=g.p.x+dir*78;g.p.face=dir;
   const poses=new Set();let cracks=0;
   for(let i=0;i<80;i++){
-   advance(g,i===0?keys('p'):keys(),cpu);
+   advance(g,i===0?keys('o'):keys(),cpu);
    if(g.p.grabPose)poses.add(g.p.grabPose);
    if(g.events.includes('glass'))cracks++;
   }
@@ -369,7 +369,7 @@ console.log('Signature frames and single wall impacts passed on both sides for t
 
 for(const dir of [-1,1]){
  const g=match();g.p.x=dir>0?890:70;g.q.x=480;g.p.face=dir;
- for(let i=0;i<6;i++)advance(g,i===0?keys('j'):keys(),cpu);
+ for(let i=0;i<attackTiming.kickMedium.active;i++)advance(g,i===0?keys('j'):keys(),cpu);
  assert.equal(g.wallImpact.dir,dir);assert.equal(g.q.hp,100);
 }
 
@@ -378,14 +378,14 @@ for(let id=0;id<3;id++){
   for(const button of ['u','j']){
    const g=start(id,(id+1)%3),toward=dir===1?'d':'a';
    g.p.x=dir===1?785:175;g.q.x=g.p.x+dir*78;g.p.face=dir;
-   advance(g,keys('p'),cpu);
+   advance(g,keys('o'),cpu);
    for(let i=0;i<65&&!g.wallImpact;i++)advance(g,keys(toward),cpu);
    assert(g.wallImpact&&g.grapple);
    advance(g,keys(toward,button),cpu,keys(button));
    for(let i=0;i<12&&g.grapple;i++)advance(g,keys(toward),cpu);
    assert.equal(g.p.comboDisplay,2);
    assert.equal(g.grapple,null);
-   assert.equal(g.q.hp,91-[6,5,7][id]-(button==='j'?3:0));
+   assert.equal(g.q.hp,91-[6,5,7][id]-(button==='j'?5:2));
   }
  }
 }
@@ -422,7 +422,7 @@ for(const [down,side] of [['s','d'],['arrowdown','arrowleft']]){
  const late=start(2,0);
  advance(late,keys(down),cpu);advance(late,keys(side),cpu);
  for(let i=0;i<45;i++)advance(late,keys(),cpu);
- advance(late,keys('u'),cpu);assert.equal(late.p.cast,null);assert.equal(late.p.attack,'light');
+ advance(late,keys('u'),cpu);assert.equal(late.p.cast,null);assert.equal(late.p.attack,'punchMedium');
 }
 
 for(const [down,dir,sign] of [['s','a',-1],['s','d',1],['arrowdown','arrowleft',-1],['arrowdown','arrowright',1]]){
@@ -438,7 +438,7 @@ for(const [down,dir,sign] of [['s','a',-1],['s','d',1],['arrowdown','arrowleft',
 console.log('Fast projectile chords work in both directions, including taps released between frames.');
 
 for(let id=0;id<3;id++){
- for(const [button,type] of [['u','light'],['i','punchMedium'],['o','punchHeavy'],['j','kick'],['k','kickMedium'],['l','kickHeavy']]){
+ for(const [button,type] of [['u','punchMedium'],['i','punchHeavy'],['j','kickMedium'],['k','kickHeavy']]){
   const g=start(id,(id+1)%3);
   g.p.x=420;g.q.x=497;g.aiReadyAt=1000;
   advance(g,keys(button),cpu);
@@ -450,6 +450,19 @@ for(let id=0;id<3;id++){
 }
 for(const key of ['u','i','o','j','k','l']){
  const g=start(0,1);advance(g,keys('s','d',key),cpu);
- assert.equal(Boolean(g.p.cast),['u','i','o'].includes(key));
+ assert.equal(Boolean(g.p.cast),['u','i'].includes(key));
 }
-console.log('All six strikes, single-hit damage and three punch projectile commands passed.');
+console.log('All four strikes, single-hit damage and both punch projectile commands passed.');
+
+for(let id=0;id<3;id++)for(const [key,type] of [['i','punchHeavy'],['k','kickHeavy']]){
+ for(const aim of ['air','dive','low']){
+  const g=start(id,(id+1)%3);
+  g.p.x=420;g.q.x=498;
+  if(aim!=='low'){g.p.y=48;g.p.vy=4;}
+  const buttons=aim==='air'?keys(key):keys('s',key);
+  advance(g,buttons,cpu);
+  assert.equal(g.p.aim,aim);assert.equal(g.p.attack,type);
+  for(let i=1;i<attackTiming[type].active+4;i++)advance(g,keys(),cpu);
+  assert(g.q.hp<100,id+' '+type+' '+aim);
+ }
+}
