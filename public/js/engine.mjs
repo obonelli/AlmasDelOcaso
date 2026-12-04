@@ -1,8 +1,10 @@
 export const roster = [
- {name:'Itza', title:'Guardiana lunar', color:'#c6a4ff', speed:4.95, reach:116, power:6},
- {name:'David', title:'Sombra nocturna', color:'#77d9ff', speed:5.8, reach:98, power:5},
- {name:'María', title:'Llama del alba', color:'#ff987d', speed:4.55, reach:132, power:7}
+ {name:'Itza', heightCm:165, guardPixels:220, title:'Guardiana lunar', color:'#c6a4ff', speed:4.95, reach:116, power:6},
+ {name:'David', heightCm:178, guardPixels:214, title:'Sombra nocturna', color:'#77d9ff', speed:5.8, reach:98, power:5},
+ {name:'María', heightCm:161, guardPixels:221, title:'Llama del alba', color:'#ff987d', speed:4.55, reach:132, power:7}
 ];
+// Grounded idle silhouettes are measured from sole to crown at native resolution.
+export const fighterScale=id=>roster[id].heightCm*(220/165)/roster[id].guardPixels;
 export const controls=['a','d','s','arrowdown','arrowleft','arrowright','arrowup','w','u','i','o','j','k','l',' ','enter']
 export const mobilityTiming={dash:12,roll:20};
 const dashTapWindow=18, rollBuffer=14;
@@ -72,9 +74,9 @@ function advanceShots(g,hits){
  for(const shot of g.shots){
   const f=shot.player?g.p:g.q,t=shot.player?g.q:g.p,spell=spells[f.id];
   shot.age++;shot.x+=shot.dir*spell.speed;
-  if(f.id===0)shot.y=spell.height+20*Math.sin(shot.age*.10);
-  const top=t.y+(t.crouch?164:215);
-  if(Math.abs(t.x-shot.x)<=27+spell.radius&&shot.y+spell.radius>=t.y&&shot.y-spell.radius<=top&&
+  if(f.id===0)shot.y=spell.height*fighterScale(f.id)+20*Math.sin(shot.age*.10);
+  const top=t.y+(t.crouch?164:roster[t.id].guardPixels)*fighterScale(t.id);
+  if(Math.abs(t.x-shot.x)<=27*fighterScale(t.id)+spell.radius&&shot.y+spell.radius>=t.y&&shot.y-spell.radius<=top&&
      !g.grapple&&t.mobility?.kind!=='roll'){
    hits.push({f,t,shot,parry:t.block&&t.parry>0});shot.done=true;
   }
@@ -181,7 +183,7 @@ const contactPoints={
  low:{punchHeavy:[[125, 97], [133, 104], [109, 95]],kickHeavy:[[145, 13], [188, 26], [162, 24]],light:[[102,16],[103,16],[95,20]],kick:[[111,16],[111,16],[111,20]]},
  dive:{light:[[97,41],[101,40],[84,39]],kick:[[110,11],[109,34],[97,12]]}
 };
-export function contactPoint(f){
+function nativeContactPoint(f){
  const heavy=f.attack==='punchHeavy'||f.attack==='kickHeavy';
  if(f.aim==='dive'&&heavy){
   const [x,y]=contactPoints.air[f.attack][f.id],angle=.46;
@@ -191,6 +193,7 @@ export function contactPoint(f){
  const family=attackTiming[f.attack].kick?'kick':'light';
  return (points[f.attack]??points[family]??contactPoints.normal[f.attack])[f.id];
 }
+export function contactPoint(f){return nativeContactPoint(f).map(value=>value*fighterScale(f.id));}
 function canHit(f,t){
  if(t.mobility?.kind==='roll'&&(t.mobility.cross||t.mobility.age>=3&&t.mobility.age<t.mobility.duration-3))return false;
  const kick=attackTiming[f.attack].kick;
@@ -198,9 +201,9 @@ function canHit(f,t){
  const reach=(t.x-f.x)*f.face;
  const tip=forward+(kick?(plantedKick(f)?0:20):15);
  const h=f.y+up-t.y;
- const top=t.crouch?[194,177,202][t.id]:[220,214,221][t.id];
+ const top=(t.crouch?[194,177,202][t.id]:roster[t.id].guardPixels)*fighterScale(t.id);
  const radius=kick?18:f.attack==='punchHeavy'?22:12;
- const halfWidth=h>top-44?24:36;
+ const halfWidth=(h>top-44?24:36)*fighterScale(t.id);
  return reach>=0&&reach-halfWidth<=tip&&h+radius>=0&&h-radius<=top;
 }
 function grabInput(f,target,keys,pressed,tick){
@@ -344,7 +347,7 @@ export function advance(g, keys, random=Math.random, presses=null){
    if(f.cast){
     const cast=f.cast,spell=spells[f.id];cast.age++;f.face=cast.dir;
     if(cast.age===spell.windup){
-     g.shots.push({player:f===p,id:f.id,dir:cast.dir,x:f.x+cast.dir*(f.id===2?88:54),y:spell.height,age:0});
+     g.shots.push({player:f===p,id:f.id,dir:cast.dir,x:f.x+cast.dir*(f.id===2?88:54)*fighterScale(f.id),y:spell.height*fighterScale(f.id),age:0});
      g.events.push(['moonShot','shadowShot','fireShot'][f.id]);
     }
     if(cast.age>=spell.windup+spell.recovery)f.cast=null;

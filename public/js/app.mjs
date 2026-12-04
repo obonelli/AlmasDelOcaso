@@ -1,6 +1,6 @@
 import {chooseBattleFighter,playSound} from './audio.mjs';
 const {useEffect,useRef,useState}=React;
-import {roster,start,advance,nextRound,controls,attackTiming,contactPoint,spells,createInputBuffer} from './engine.mjs';
+import {roster,fighterScale,start,advance,nextRound,controls,attackTiming,contactPoint,spells,createInputBuffer} from './engine.mjs';
 const h=React.createElement;
 const names=['itza','davidad','maria'];
 const fighterArt=(name,pose='portrait')=>new URL('../assets/fighters/'+name+'/'+pose+'.webp',import.meta.url).href;
@@ -57,7 +57,7 @@ function paint(ctx,id,pose,x,y,face,tick=null){
  const regular=sprites[id][poseName]??sprites[id].guard;
  const frame=valid(special)?special:valid(regular)?regular:portraits[id];
  if(!valid(frame))return;
- ctx.save();ctx.translate(x,y);ctx.scale(face,1);
+ ctx.save();ctx.translate(x,y);ctx.scale(face*fighterScale(id),fighterScale(id));
  ctx.drawImage(frame,-frame.width/2,-240,frame.width,240);
  ctx.restore();
 }
@@ -197,7 +197,7 @@ function draw(ctx,g,intro=introLength){
    ctx.translate(-f.x,-pivot);
   }
   if(f.aim==='dive'&&pose.startsWith('air')&&pose.includes('Heavy')){
-   const pivot=y-68;ctx.translate(f.x+lean*f.face,pivot);ctx.rotate(f.face*.46);ctx.translate(-f.x-lean*f.face,-pivot);
+   const pivot=y-68*fighterScale(f.id);ctx.translate(f.x+lean*f.face,pivot);ctx.rotate(f.face*.46);ctx.translate(-f.x-lean*f.face,-pivot);
   }
   paint(ctx,f.id,pose,f.x+lean*f.face,y,visualFace,resting?g.ticks:null);
   ctx.restore();
@@ -243,8 +243,10 @@ function MenuPortrait({id,side,confirmed}){
     const art=menuPreviews[id][confirmed?'menuReady':menuIdle[animated?pose:0]];
     function paintFrame(){
      if(disposed||generation!==version||!valid(art))return;
-     ctx.clearRect(0,0,240,240);
-     ctx.drawImage(art,0,0,240,240);
+     const nativeHeight=(confirmed?[214,214,216]:[218,219,218])[id];
+     const size=240*roster[id].heightCm*(218/165)/nativeHeight;
+     ctx.clearRect(0,0,260,260);
+     ctx.drawImage(art,(260-size)/2,260-size,size,size);
      if(animated){
       index=(index+1)%idleCycle.length;
       timer=setTimeout(show,delay);
@@ -258,7 +260,7 @@ function MenuPortrait({id,side,confirmed}){
   run();motion.addEventListener('change',run);
   return()=>{disposed=true;clearTimeout(timer);motion.removeEventListener('change',run);};
  },[id,side,confirmed]);
- return h('div',{className:'contender-art'},h('canvas',{ref:surface,width:240,height:240,'aria-hidden':true}));
+ return h('div',{className:'contender-art'},h('canvas',{ref:surface,width:260,height:260,'aria-hidden':true}));
 }
 function contender(id,side,confirmed){
  const f=roster[id];
@@ -266,7 +268,7 @@ function contender(id,side,confirmed){
   h(MenuPortrait,{id,side,confirmed}),
   h('figcaption',null,h('strong',null,f.name),h('small',null,f.title)));
 }
-const gameVersion='1.2.0';
+const gameVersion='1.2.1';
 const techniqueRows=[
  ['A / D · ← / →','Caminar'],['Doble toque adelante','Mantén el segundo toque para correr'],['W / ↑','Saltar'],['S / ↓','Agacharse'],
  ['U / I','Puño medio / fuerte'],['J / K','Patada media / fuerte'],

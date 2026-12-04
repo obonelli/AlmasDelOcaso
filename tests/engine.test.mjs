@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {advance, start, nextRound, attackTiming, mobilityTiming, createInputBuffer} from '../public/js/engine.mjs';
+import {roster, fighterScale, advance, start, nextRound, attackTiming, mobilityTiming, createInputBuffer} from '../public/js/engine.mjs';
 
 const cpu = () => .99;
 const keys = (...buttons) => new Set(buttons);
@@ -282,7 +282,7 @@ for(let fighter=0;fighter<3;fighter++){
   // A descending dive kick first extends above the defender and then reaches the head.
   const g=start(fighter,(fighter+1)%3);
   g.p.x=460;g.q.x=460+face*108;g.p.face=face;g.q.face=-face;
-  Object.assign(g.p,{y:250,vy:-10,attack:'kick',aim:'dive',age:attackTiming.kick.active-1});
+  Object.assign(g.p,{y:250+roster[g.q.id].guardPixels*(fighterScale(g.q.id)-1)-[11,34,12][fighter]*(fighterScale(fighter)-1),vy:-10,attack:'kick',aim:'dive',age:attackTiming.kick.active-1});
   advance(g,keys(),cpu);
   assert.equal(g.q.hp,100);
   for(let i=0;i<8;i++)advance(g,keys(),cpu);
@@ -406,7 +406,7 @@ for(const [down,left,right] of [['s','a','d'],['arrowdown','arrowleft','arrowrig
    advance(g,keys(),cpu);
    if(g.events.some(e=>e.endsWith('Shot'))){
     emitted++;
-    if(id===2){assert.equal(g.shots[0].y,147);assert((g.shots[0].x-g.p.x)*dir>=85);}
+    if(id===2){assert.equal(g.shots[0].y,147*fighterScale(id));assert((g.shots[0].x-g.p.x)*dir>=85);}
    }
   }
   assert.equal(emitted,1);assert.equal(g.q.hp,100-[8,5,10][id]);
