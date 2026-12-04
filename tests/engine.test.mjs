@@ -127,3 +127,25 @@ for(const side of [-1,1]){
  assert.equal(roll.p.attack,null);
 }
 console.log('W jump, both double-tap dashes, and corner escape with a staggered J+K chord passed.');
+
+
+for (const [playerX,rivalX,dir] of [[115,902,1],[845,58,-1],[855,900,1],[105,60,-1],[390,555,1]]) {
+ const crossing=start(1,2);
+ crossing.p.x=playerX;crossing.q.x=rivalX;
+ crossing.p.face=dir;crossing.q.face=-dir;
+ advance(crossing,keys('j','k'),cpu);
+ assert(crossing.p.mobility?.cross);
+ const duration=crossing.p.mobility.duration;
+ for(let i=1;i<=duration;i++)advance(crossing,keys(),cpu);
+ assert((crossing.p.x-crossing.q.x)*dir>=65-1e-6);
+ assert.equal(crossing.p.face,-dir);
+ assert(crossing.p.x>=58&&crossing.p.x<=902);
+ assert(crossing.q.x>=58&&crossing.q.x<=902);
+}
+const retreat=start(0,1);
+retreat.p.x=340;retreat.q.x=470;
+advance(retreat,keys('a','j','k'),cpu);
+assert.equal(retreat.p.mobility?.cross,false);
+for(let i=0;i<mobilityTiming.roll;i++)advance(retreat,keys(),cpu);
+assert(retreat.p.x<300);
+console.log('Directed rolls cross the opponent at short/long range and on both screen edges.');

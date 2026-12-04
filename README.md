@@ -15,8 +15,10 @@ Juego arcade de peleas 2D. Es un sitio estático de HTML, CSS y JavaScript. La i
 
 - A/D o ←/→ para caminar. Pulsa dos veces la misma dirección para hacer dash.
 - W, ↑ o Espacio para saltar.
-- J + K para rodar. Usa una dirección mientras pulsas los dos botones para elegir hacia dónde rodar. Si estás junto al rival, la rodada puede cambiarte de lado.
+- J + K para rodar. Hacia el rival, la rodada atraviesa su posición y termina del otro lado, incluso junto al borde. Si mantienes la dirección contraria, la rodada se aleja.
 - ↓ o S + J/K para atacar bajo o en picada. L para bloquear o hacer parry al pulsarlo justo antes del golpe.
+
+En el selector, usa ←/→ para recorrer combatientes y ↑/↓ para mover la selección del rival. Puedes cargar un archivo de audio personal con **Cargar música**. Se reproduce en bucle en el menú y se pausa al comenzar el combate.
 
 Para jugar en local, ejecuta `python -m http.server 8000 --directory public` y abre `http://localhost:8000`. Para probar el motor, ejecuta `node tests/engine.test.mjs`.
 

@@ -1,6 +1,6 @@
 import {playSound} from './audio.mjs';
 const {useEffect,useRef,useState}=React;
-import {roster,start,advance,controls,attackTiming,mobilityTiming} from './engine.mjs';
+import {roster,start,advance,controls,attackTiming} from './engine.mjs';
 const h=React.createElement;
 const names=['itza','davidad','maria'];
 const fighterArt=(name,pose='portrait')=>new URL('../assets/fighters/'+name+'/'+pose+'.webp',import.meta.url).href;
@@ -14,6 +14,7 @@ const motorcycle=loadArt(propArt('moto'));
 const mounted=loadArt(propArt('mounted'));
 const ground=454;
 const introLength=320;
+const embeddedMenuTrack=null;
 const fighterLines=['A ver si alcanzas a la luna.', 'Cuando quieras.', '¡Vamos, que ya calenté!'];
 const rivalCue=185,roundCue=255,fightCue=290;
 const valid=art=>art?.complete&&art.naturalWidth;
@@ -82,8 +83,8 @@ function draw(ctx,g,intro=introLength){
   let pose=!f.hp?'hurt':f.dizzy?'dizzy'+Math.floor(f.dizzy/7)%2:f.stun?'hurt':f.block?'block':attacking?attackPose:f.attack?(f.y?'jump':f.aim==='low'?'land':'windup'):idlePose;
   let visualFace=f.face;
   if(f.mobility){
-   const {kind,dir,age,forward}=f.mobility;
-   const phase=Math.min(2,Math.floor(age*3/mobilityTiming[kind]));
+   const {kind,dir,age,forward,duration}=f.mobility;
+   const phase=Math.min(2,Math.floor(age*3/duration));
    pose=(kind==='roll'?'roll':forward?'dashForward':'dashBack')+phase;
    if(kind==='roll')visualFace=dir;
   }
@@ -114,18 +115,100 @@ function draw(ctx,g,intro=introLength){
   if(fx.parry){ctx.save();ctx.globalAlpha=Math.min(1,fx.life/13);ctx.fillStyle='#aefff1';ctx.strokeStyle='#11232b';ctx.lineWidth=5;ctx.font='bold 27px system-ui';ctx.textAlign='center';ctx.strokeText('PARRY',fx.x,255-fx.y);ctx.fillText('PARRY',fx.x,255-fx.y);ctx.restore();}
  }
 }
+function contender(id,side){
+ const f=roster[id];
+ return h('figure',{className:'contender '+side,style:{'--fighter':f.color}},
+  h('img',{key:f.name,src:paths[id],alt:''}),
+  h('figcaption',null,h('span',null,side==='left'?'JUGADOR':'RIVAL CPU'),h('strong',null,f.name),h('small',null,f.title)));
+}
+function Roster({pick,rival,onMove,onChoose,onRival,onLaunch,onTrack,trackName}){
+ return h('div',{className:'versus-select'},
+  contender(pick,'left'),contender(rival,'right'),
+  h('div',{className:'draft'},
+   h('h2',null,'Elige combatiente'),
+   h('div',{className:'roster-grid','aria-label':'Combatientes'},roster.map((f,i)=>
+    h('button',{key:f.name,className:'roster-tile',style:{'--fighter':f.color},'aria-pressed':pick===i,
+     onPointerEnter:e=>{if(e.pointerType==='mouse')onMove(i);},onClick:()=>onChoose(i)},
+     h('span',{className:'roster-portrait'},h('img',{src:paths[i],alt:''})),h('span',{className:'roster-name'},f.name)))),
+   h('div',{className:'rival-picker'},h('span',null,'Rival CPU'),h('div',null,roster.map((f,i)=>i===pick?null:
+    h('button',{key:f.name,className:'rival-option','aria-pressed':rival===i,onClick:()=>onRival(i)},f.name)))),
+   h('button',{className:'primary match-button',onClick:onLaunch},'Iniciar duelo'),
+   h('label',{className:'track-picker'},h('input',{type:'file',accept:'audio/*',onChange:onTrack}),
+     h('span',null,trackName?'Cambiar música':'Cargar música')),
+   h('p',{className:'menu-keys'},'← → Combatiente · ↑ ↓ Rival · Enter Iniciar')));
+}
 function App(){
  const [pick,setPick]=useState(0),[rival,setRival]=useState(1),[match,setMatch]=useState(null),[hud,setHud]=useState(null),[intro,setIntro]=useState(0),[muted,setMuted]=useState(false);
+ const [trackName,setTrackName]=useState(embeddedMenuTrack?'Necessary Discrepancy':'');
+ const music=useRef(null),musicUrl=useRef(null);
  const keyset=useRef(new Set()),canvas=useRef(null),skip=useRef(false),audio=useRef(null),silence=useRef(false);
  function unlock(){
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(Audio&&!audio.current)audio.current=new Audio();
   if(audio.current?.state==='suspended')audio.current.resume().catch(()=>{});
  }
- function sound(name){if(!silence.current)playSound(audio.current,name);}
- function toggle(){unlock();silence.current=!silence.current;setMuted(silence.current);}
- function duel(){unlock();keyset.current.clear();skip.current=false;setIntro(0);setHud(null);setMatch(start(pick,rival));}
- function select(i){setPick(i);if(i===rival)setRival((i+1)%roster.length);}
+ function sound(name){
+  const ctx=audio.current;
+  if(silence.current||!ctx)return;
+  if(ctx.state==='running')playSound(ctx,name);
+  else ctx.resume().then(()=>{if(!silence.current)playSound(ctx,name);}).catch(()=>{});
+ }
+ function playMenu(){
+  if(match||silence.current||!music.current?.src)return;
+  music.current.play().catch(()=>{});
+ }
+ function toggle(){
+  unlock();silence.current=!silence.current;setMuted(silence.current);
+  if(silence.current)music.current?.pause();
+  else playMenu();
+ }
+ function track(e){
+  const file=e.target.files?.[0];
+  if(!file)return;
+  if(musicUrl.current)URL.revokeObjectURL(musicUrl.current);
+  musicUrl.current=URL.createObjectURL(file);
+  music.current.src=musicUrl.current;setTrackName(file.name);
+  unlock();playMenu();
+ }
+ useEffect(()=>{
+  const player=music.current;
+  player.volume=.34;
+  return()=>{player.pause();if(musicUrl.current)URL.revokeObjectURL(musicUrl.current);};
+ },[]);
+ useEffect(()=>{
+  if(match)music.current.pause();
+  else playMenu();
+ },[match]);
+ function duel(){unlock();sound('menuConfirm');music.current?.pause();keyset.current.clear();skip.current=false;setIntro(0);setHud(null);setMatch(start(pick,rival));}
+ function select(i,confirm=false){
+  unlock();playMenu();
+  if(confirm)sound('menuConfirm');else if(i!==pick)sound('menuMove');
+  if(i===pick)return;
+  setPick(i);
+  if(i===rival)setRival(pick);
+ }
+ function chooseRival(i,confirm=true){
+  unlock();playMenu();
+  if(confirm)sound('menuConfirm');else if(i!==rival)sound('menuMove');
+  setRival(i);
+ }
+ useEffect(()=>{
+  if(match)return;
+  function menuKey(e){
+   if(e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
+   if(e.target instanceof HTMLInputElement)return;
+   const key=e.key;
+   if(key==='ArrowLeft'||key==='ArrowRight'){
+    e.preventDefault();select((pick+roster.length+(key==='ArrowLeft'?-1:1))%roster.length);
+   }else if(key==='ArrowUp'||key==='ArrowDown'){
+    e.preventDefault();chooseRival(roster.findIndex((_,i)=>i!==pick&&i!==rival),false);
+   }else if(key==='Enter'&&!(e.target instanceof HTMLButtonElement)){
+    e.preventDefault();duel();
+   }
+  }
+  addEventListener('keydown',menuKey);
+  return()=>removeEventListener('keydown',menuKey);
+ },[match,pick,rival]);
  useEffect(()=>{
   if(!match)return;
   const keys=keyset.current,ctx=canvas.current.getContext('2d');
@@ -165,9 +248,10 @@ function App(){
    h('strong',null,f.name),h('div',{className:'meter',role:'meter','aria-label':'Vida de '+f.name,'aria-valuenow':hp,'aria-valuemin':0,'aria-valuemax':100},h('i',{style:{width:hp+'%'}})),
    (streak>0||dizzy>0)&&h('small',{className:'parry-count'},dizzy?'Aturdido':streak+' / 3 parries recibidos'));}
  const snapshot=hud??{p:100,q:100,time:99};
- return h('main',null,
+ return h('main',{className:match?'':'selection-screen'},
+  h('audio',{ref:music,loop:true,preload:'none',src:embeddedMenuTrack||undefined}),
   h('header',null,h('div',{className:'sigil','aria-hidden':true},'◈'),h('div',null,h('p',{className:'eyebrow'},'DUELOS ARCADE'),h('h1',null,'Almas del Ocaso')),h('button',{className:'plain audio-toggle',onClick:toggle,'aria-pressed':muted},muted?'Sonido apagado':'Sonido activo'),match&&h('button',{className:'plain',onClick:()=>{setHud(null);setMatch(null);}},'Volver al elenco')),
-  h('section',{className:'arena','aria-label':'Terraza del Ocaso'},match?
+  h('section',{className:'arena'+(match?'':' arena-select'),'aria-label':match?'Terraza del Ocaso':'Selección de combatientes'},match?
     h(React.Fragment,null,h('canvas',{ref:canvas,width:960,height:520,'aria-label':'Arena de combate'}),
       h('div',{className:'hud'},meter(roster[match.p.id],snapshot.p,snapshot.ps,snapshot.pd),h('b',{className:'timer'},snapshot.time),meter(roster[match.q.id],snapshot.q,snapshot.qs,snapshot.qd,true)),
       intro<introLength&&h('div',{className:'pre-round'},
@@ -175,11 +259,9 @@ function App(){
         intro>=roundCue?h('div',{className:'round-call'},intro<fightCue?'ROUND 1':'¡PELEEN!'):
            intro>=120?h('div',{className:'banter '+(intro>=rivalCue?'rival':'')},h('strong',null,roster[intro>=rivalCue?match.q.id:match.p.id].name),fighterLines[intro>=rivalCue?match.q.id:match.p.id]):null),
       snapshot.result&&h('div',{className:'result'},h('h2',null,snapshot.result),h('button',{className:'primary',onClick:duel},'Revancha'),h('button',{className:'plain',onClick:()=>{setHud(null);setMatch(null);}},'Elegir combatiente'))):
-    h('div',{className:'select'},h('h2',null,'Elige combatiente'),h('div',{className:'cards'},roster.map((f,i)=>h('button',{key:f.name,className:'card',style:{'--accent':f.color},'aria-pressed':pick===i,onClick:()=>select(i)},
-      h('img',{src:paths[i],alt:''}),h('strong',null,f.name),h('span',null,f.title)))),
-      h('div',{className:'launch'},h('label',null,'Rival CPU',h('select',{value:rival,onChange:e=>setRival(Number(e.target.value))},roster.map((f,i)=>i===pick?null:h('option',{key:f.name,value:i},f.name)))),h('button',{className:'primary',onClick:duel},'Iniciar duelo')))),
-  h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑ / ␣','Saltar','arrowup'],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['L','Bloquear','l']].map(([key,label,code])=>
+    h(Roster,{pick,rival,onMove:select,onChoose:i=>select(i,true),onRival:chooseRival,onLaunch:duel,onTrack:track,trackName})),
+  match&&h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑ / ␣','Saltar','arrowup'],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['L','Bloquear','l']].map(([key,label,code])=>
    h('button',{type:'button',key:code,disabled:!match||!!snapshot.result, className:'control',onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);keyset.current.add(code);},onPointerUp:()=>keyset.current.delete(code),onPointerCancel:()=>keyset.current.delete(code),onLostPointerCapture:()=>keyset.current.delete(code)},h('kbd',null,key),label))),
-  h('p',{className:'hint'},'Doble toque ←/→ o A/D para dash. Pulsa J + K para rodar hacia el rival. ↓ + J/K ataca bajo o en picada.'));
+  match&&h('p',{className:'hint'},'Doble toque ←/→ o A/D para dash. Pulsa J + K para rodar hacia el rival. ↓ + J/K ataca bajo o en picada.'));
 }
 ReactDOM.render(h(App),document.getElementById('root'));

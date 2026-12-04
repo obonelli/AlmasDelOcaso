@@ -17,6 +17,8 @@ export function playSound(ctx,name){
   src.connect(filter).connect(gain).connect(ctx.destination);src.start(now);
  };
  switch(name){
+  case 'menuMove': tone(560,760,.075,.105,'triangle');tone(1040,810,.065,.045,'sine',.018);break;
+  case 'menuConfirm': tone(440,660,.12,.115,'triangle');tone(740,910,.18,.1,'triangle',.06);tone(1110,1110,.21,.065,'sine',.096);break;
   case 'dash': noise(.14,.12,1800);break;
   case 'roll': noise(.25,.17,920);tone(155,63,.22,.08,'triangle');break;
   case 'jump': tone(156,460,.15,.07,'triangle');break;
