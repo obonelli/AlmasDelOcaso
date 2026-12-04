@@ -11,3 +11,11 @@ footer{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin-top:12px}
 header .audio-toggle{margin-left:auto;white-space:nowrap}header .audio-toggle+.plain{margin-left:0}@media(max-width:480px){header{flex-wrap:wrap}header .audio-toggle{margin-left:auto}}
 @media(min-width:651px){footer{grid-template-columns:repeat(7,1fr)}}@media(max-width:650px){footer{grid-template-columns:repeat(4,1fr)}}
 .parry-count{display:inline-block;color:#b6fff2;font-weight:700;text-shadow:0 2px 7px #100b1a}
+
+.combo-badge{--glow:#65f8ff;position:absolute;top:24%;left:2.5%;pointer-events:none;color:#fff;min-width:5em;padding:.25em .85em .4em .7em;background:repeating-linear-gradient(0deg,transparent 0 3px,#0002 3px 4px),linear-gradient(105deg,#100c23f5,#201130d9);border-inline-start:4px solid var(--glow);border-bottom:2px solid var(--glow);clip-path:polygon(0 0,100% 0,100% 74%,88% 100%,0 100%);font:italic 700 clamp(.66rem,1.6vw,1.1rem)/1 system-ui,sans-serif;animation:combo-in .16s ease-out}
+.combo-badge.cpu{left:auto;right:2.5%;--glow:#ff77b9}
+.combo-badge strong{font-size:2.5em;letter-spacing:-.06em;color:var(--glow);text-shadow:2px 2px #822776}
+.combo-badge span{font-size:.66em;letter-spacing:.08em}
+.combo-badge b{display:block;letter-spacing:.15em;font-size:.91em;margin-top:.15em}
+@keyframes combo-in{from{transform:translateY(4px) scale(1.08)}to{transform:none}}
+@media(prefers-reduced-motion:reduce){.combo-badge{animation:none}}

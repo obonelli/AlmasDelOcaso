@@ -286,7 +286,7 @@ for(let fighter=0;fighter<3;fighter++){
   advance(g,keys(),cpu);
   assert.equal(g.q.hp,100);
   for(let i=0;i<8;i++)advance(g,keys(),cpu);
-  assert.equal(g.q.hp,100-(fighter===0?16:fighter===1?15:19));
+  assert.equal(g.q.hp,100-(fighter===0?9:fighter===1?8:10));
  }
 }
 function finishRound(g,health){
@@ -308,3 +308,17 @@ for(const series of [[[90,40],[0,60],[50,0]],[[0,100],[0,90]]]){
  assert.deepEqual(g.wins,series.length===3?[2,1]:[0,2]);
 }
 console.log('Descending head contact, single-hit windows, draws and best-of-three results passed.');
+
+const chain=match();chain.ticks=0;chain.aiReadyAt=1000;chain.q.x=508;
+for(let i=0;i<6*attackTiming.light.duration;i++){
+ const input=keys('d','j');
+ advance(chain,input,cpu,keys('j'));
+}
+assert.equal(chain.p.comboDisplay,6);
+assert.equal(chain.q.hp,64);
+for(let i=0;i<80;i++)advance(chain,keys(),cpu);
+assert(chain.ticks>=chain.p.comboHideAt);
+chain.q.x=chain.p.x+80;
+for(let i=0;i<3;i++)advance(chain,i===0?keys('j'):keys(),cpu);
+assert.equal(chain.p.combo,1);
+console.log('Six timed punches connect for 36 damage; the combo expires between exchanges.');

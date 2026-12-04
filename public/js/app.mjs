@@ -308,7 +308,7 @@ function App(){
    draw(ctx,match,introTick);
    const cue=[introLength,fightCue,roundCue,rivalCue,120,0].find(t=>introTick>=t);
    if(cue!==shownIntro){shownIntro=cue;setIntro(cue);}
-   const hud={p:match.p.hp,q:match.q.hp,ps:match.p.parried,qs:match.q.parried,pd:Boolean(match.p.dizzy),qd:Boolean(match.q.dizzy),time:Math.max(0,99-Math.floor(match.ticks/60)),roundResult:match.roundResult,result:match.result,score:match.wins.join(' – ')};
+   const hud={p:match.p.hp,q:match.q.hp,pc:match.ticks<match.p.comboHideAt?match.p.comboDisplay:0,qc:match.ticks<match.q.comboHideAt?match.q.comboDisplay:0,ps:match.p.parried,qs:match.q.parried,pd:Boolean(match.p.dizzy),qd:Boolean(match.q.dizzy),time:Math.max(0,99-Math.floor(match.ticks/60)),roundResult:match.roundResult,result:match.result,score:match.wins.join(' – ')};
    const signature=Object.values(hud).join('|');
    if(signature!==lastHud){lastHud=signature;setHud(hud);}
    if(!match.result)handle=requestAnimationFrame(loop);
@@ -320,6 +320,13 @@ function App(){
   addEventListener('keydown',down);addEventListener('keyup',up);addEventListener('blur',clear);
   return()=>{cancelAnimationFrame(handle);removeEventListener('keydown',down);removeEventListener('keyup',up);removeEventListener('blur',clear);clear();};
  },[match]);
+ function comboBadge(count,side){
+  if(!count)return null;
+  const grade=count>=6?'EXCELLENT':count>=4?'GREAT':'GOOD';
+  return h('div',{key:side+count,className:'combo-badge '+side,'aria-label':count+' golpes, '+grade},
+   h('div',null,h('strong',null,count),h('span',null,' HIT COMBO')),
+   h('b',null,grade));
+ }
  function meter(f,hp,streak=0,dizzy=0,right=false){return h('div',{className:'fighter-hud'+(right?' right':''),style:{'--accent':f.color}},
    h('strong',null,f.name),h('div',{className:'meter',role:'meter','aria-label':'Vida de '+f.name,'aria-valuenow':hp,'aria-valuemin':0,'aria-valuemax':100},h('i',{style:{width:hp+'%'}})),
    (streak>0||dizzy>0)&&h('small',{className:'parry-count'},dizzy?'Aturdido':streak+' / 3 parries recibidos'));}
@@ -330,6 +337,7 @@ function App(){
   h('section',{className:'arena'+(match?'':' arena-select'),'aria-label':match?'Terraza del Ocaso':'Selección de combatientes'},match?
     h(React.Fragment,null,h('canvas',{ref:canvas,width:960,height:520,'aria-label':'Arena de combate'}),
       h('div',{className:'hud'},meter(roster[match.p.id],snapshot.p,snapshot.ps,snapshot.pd),h('b',{className:'timer'},snapshot.time,h('small',{className:'round-score'},snapshot.score??'0 – 0')),meter(roster[match.q.id],snapshot.q,snapshot.qs,snapshot.qd,true)),
+      comboBadge(snapshot.pc,'player'),comboBadge(snapshot.qc,'cpu'),
       intro<introLength&&h('div',{className:'pre-round'},
         h('button',{className:'plain skip',onClick:()=>{skip.current=true;}},'Saltar intro'),
         intro>=roundCue?h('div',{className:'round-call'},intro<fightCue?'ROUND '+match.round:'¡PELEEN!'):

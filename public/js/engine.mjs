@@ -1,7 +1,7 @@
 export const roster = [
- {name:'Itza', title:'Guardiana lunar', color:'#c6a4ff', speed:4.7, reach:116, power:10},
- {name:'David', title:'Sombra nocturna', color:'#77d9ff', speed:5.5, reach:98, power:9},
- {name:'María', title:'Llama del alba', color:'#ff987d', speed:4.3, reach:132, power:13}
+ {name:'Itza', title:'Guardiana lunar', color:'#c6a4ff', speed:4.7, reach:116, power:6},
+ {name:'David', title:'Sombra nocturna', color:'#77d9ff', speed:5.5, reach:98, power:5},
+ {name:'María', title:'Llama del alba', color:'#ff987d', speed:4.3, reach:132, power:7}
 ];
 export const controls=['a','d','s','arrowdown','arrowleft','arrowright','arrowup','w','j','k','l',' ','enter']
 export const mobilityTiming={dash:12,roll:20};
@@ -19,7 +19,7 @@ export function createInputBuffer(){
  };
 }
 export function start(player,rival){
- const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
+ const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
  return {p:fighter(player,275,1),q:fighter(rival,685,-1),round:1,wins:[0,0],roundResult:null,ticks:0,aiReadyAt:120,flash:null,result:null,over:0,events:[]};
 }
 function strike(f,type){
@@ -212,6 +212,7 @@ export function advance(g, keys, random=Math.random, presses=null){
  }
  for(const {f,t,parry} of hits){
    if(!parry)continue;
+   f.combo=0;
    f.parried++;
    f.dizzy=f.parried===3?180:30;
    if(f.parried===3)f.parried=0;
@@ -223,7 +224,18 @@ export function advance(g, keys, random=Math.random, presses=null){
  for(const {f,t,kick,parry} of hits){
    if(parry||f.dizzy)continue;
    f.parried=0;
-   const damage=roster[f.id].power+(kick?6:0);
+   const damage=roster[f.id].power+(kick?3:0);
+   if(t.block){
+    f.combo=0;
+   }else{
+    f.combo=(g.ticks<=f.comboUntil?f.combo:0)+1;
+    f.comboUntil=g.ticks+45;
+    t.combo=0;
+    if(f.combo>=2){
+     f.comboDisplay=f.combo;
+     f.comboHideAt=g.ticks+75;
+    }
+   }
    t.hp=Math.max(0,t.hp-(t.block?Math.ceil(damage*.23):damage));
    t.x=clamp(t.x+f.face*(t.block?7:kick?26:16),58,902);
    if(!t.block){t.stun=f===q?10:15;t.attack=null;t.pendingAttack=null;t.mobility=null;}
