@@ -6,7 +6,7 @@ Juego arcade de peleas 2D. Es un sitio estático de HTML, CSS y JavaScript. La i
 - `public/css/game.css` define la presentación.
 - `public/js/app.mjs` controla la interfaz, el teclado y el dibujo.
 - `public/js/engine.mjs` contiene las reglas del combate.
-- `public/js/audio.mjs` genera los efectos y usa la síntesis de voz del navegador para el diálogo de los personajes.
+- `public/js/audio.mjs` genera los efectos de combate y de la arena. Los diálogos de entrada aparecen como texto.
 - `public/assets/fighters/` tiene una carpeta por personaje.
 - `public/assets/arenas/` y `public/assets/props/` guardan el escenario y los accesorios.
 - `tests/` comprueba las reglas de combate.

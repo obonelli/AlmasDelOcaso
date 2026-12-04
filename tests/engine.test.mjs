@@ -71,7 +71,6 @@ console.log('Parries, 30/180-tick stun, resets, low attacks, dive attacks and cr
 const pace=match();pace.q.x=800;
 advance(pace,keys('j'),cpu);
 assert.equal(pace.p.attack,'light');
-assert(pace.voices.some(event=>event.id===0&&event.cue==='attack'));
 advance(pace,keys(),cpu);
 advance(pace,keys('k'),cpu);
 assert.equal(pace.p.attack,'light');
@@ -81,4 +80,4 @@ advance(pace,keys(),cpu);
 advance(pace,keys('k'),cpu);
 assert.equal(pace.p.attack,'kick');
 assert(attackTiming.kick.duration>attackTiming.light.duration);
-console.log('Arrow Up, attack recovery, fresh presses and voice cues passed.');
+console.log('Arrow Up, attack recovery, and fresh presses passed.');
