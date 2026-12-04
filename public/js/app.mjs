@@ -1,4 +1,4 @@
-import {playSound} from './audio.mjs';
+import {createVoicePlayer,fighterLines,playSound} from './audio.mjs';
 const {useEffect,useRef,useState}=React;
 import {roster,start,advance,controls,attackTiming} from './engine.mjs';
 const h=React.createElement;
@@ -13,8 +13,8 @@ const sprites=names.map(n=>Object.fromEntries(poses.map(p=>[p,loadArt(fighterArt
 const motorcycle=loadArt(propArt('moto'));
 const mounted=loadArt(propArt('mounted'));
 const ground=454;
-const introLength=300;
-const lines=['A ver si alcanzas a la luna.', 'Cuando quieras.', '¡Vamos, que ya calenté!'];
+const introLength=372;
+const rivalCue=218,roundCue=308,fightCue=346;
 const valid=art=>art?.complete&&art.naturalWidth;
 function shade(ctx,x,y,w,alpha){
  ctx.save();ctx.translate(x,y);ctx.scale(1,.23);
@@ -50,7 +50,7 @@ function introDraw(ctx,g,t){
   }else if(f.id===2&&t>=65&&t<97){
    const hop=(t-65)/32;y-=Math.sin(hop*Math.PI)*43;pose='jump';
   }else if(f.id===2&&t>=97&&t<105)pose='land';
-  if((i===0&&t>=120&&t<184)||(i===1&&t>=172&&t<231))pose='intro';
+  if((i===0&&t>=120&&t<182)||(i===1&&t>=rivalCue&&t<275))pose='intro';
   shade(ctx,x,ground+1,49,.76-(ground-y)*.004);
   paint(ctx,f.id,pose,x,y,f.face);
  }
@@ -93,15 +93,16 @@ function draw(ctx,g,intro=introLength){
 }
 function App(){
  const [pick,setPick]=useState(0),[rival,setRival]=useState(1),[match,setMatch]=useState(null),[hud,setHud]=useState(null),[intro,setIntro]=useState(0),[muted,setMuted]=useState(false);
- const keyset=useRef(new Set()),canvas=useRef(null),skip=useRef(false),audio=useRef(null),silence=useRef(false);
+ const keyset=useRef(new Set()),canvas=useRef(null),skip=useRef(false),audio=useRef(null),silence=useRef(false), voices=useRef(null);
  function unlock(){
   const Audio=window.AudioContext||window.webkitAudioContext;
-  if(Audio&&!audio.current)audio.current=new Audio();
+  if(Audio&&!audio.current){audio.current=new Audio();voices.current=createVoicePlayer(audio.current);}
   if(audio.current?.state==='suspended')audio.current.resume().catch(()=>{});
  }
  function sound(name){if(!silence.current)playSound(audio.current,name);}
- function toggle(){unlock();silence.current=!silence.current;setMuted(silence.current);}
- function duel(){unlock();keyset.current.clear();skip.current=false;setIntro(0);setHud(null);setMatch(start(pick,rival));}
+ function talk(id,cue){if(!silence.current)voices.current?.play(id,cue);}
+ function toggle(){unlock();silence.current=!silence.current;if(silence.current)voices.current?.stop();setMuted(silence.current);}
+ function duel(){unlock();voices.current?.stop();keyset.current.clear();skip.current=false;setIntro(0);setHud(null);setMatch(start(pick,rival));}
  function select(i){setPick(i);if(i===rival)setRival((i+1)%roster.length);}
  useEffect(()=>{
   if(!match)return;
@@ -110,16 +111,24 @@ function App(){
   function loop(now){
    accumulated+=Math.min(100,previous?now-previous:0);previous=now;
    while(accumulated>=1000/60){
-    if(skip.current && introTick<introLength){introTick=introLength;skip.current=false;keys.clear();sound('fight');}
+    if(skip.current && introTick<introLength){introTick=introLength;skip.current=false;keys.clear();voices.current?.stop();sound('fight');}
     else if(introTick<introLength){
       introTick++;
       if(introTick===12 && (match.p.id===1||match.q.id===1))sound('motor');
-      if(introTick===240)sound('round');
-      if(introTick===278)sound('fight');
+      if(introTick===120)talk(match.p.id,'intro');
+      if(introTick===rivalCue)talk(match.q.id,'intro');
+      if(introTick===roundCue){voices.current?.stop();sound('round');}
+      if(introTick===fightCue)sound('fight');
       if(introTick===introLength)keys.clear();
     } else {
       const finished=match.result;advance(match,keys);
-      if(!finished){for(const event of match.events)sound(event);if(match.result)sound('finish');}
+      if(!finished){
+       for(const event of match.events)sound(event);
+       if(match.result){
+        sound('finish');
+        if(match.p.hp!==match.q.hp)talk(match.p.hp>match.q.hp?match.p.id:match.q.id,'win');
+       }else for(const {id,cue} of match.voices)talk(id,cue);
+      }
     }
     accumulated-=1000/60;
    }
@@ -133,7 +142,7 @@ function App(){
   function clear(){keys.clear();}
   handle=requestAnimationFrame(loop);
   addEventListener('keydown',down);addEventListener('keyup',up);addEventListener('blur',clear);
-  return()=>{cancelAnimationFrame(handle);removeEventListener('keydown',down);removeEventListener('keyup',up);removeEventListener('blur',clear);clear();};
+  return()=>{cancelAnimationFrame(handle);removeEventListener('keydown',down);removeEventListener('keyup',up);removeEventListener('blur',clear);voices.current?.stop();clear();};
  },[match]);
  function meter(f,hp,streak=0,dizzy=0,right=false){return h('div',{className:'fighter-hud'+(right?' right':''),style:{'--accent':f.color}},
    h('strong',null,f.name),h('div',{className:'meter',role:'meter','aria-label':'Vida de '+f.name,'aria-valuenow':hp,'aria-valuemin':0,'aria-valuemax':100},h('i',{style:{width:hp+'%'}})),
@@ -146,13 +155,13 @@ function App(){
       h('div',{className:'hud'},meter(roster[match.p.id],snapshot.p,snapshot.ps,snapshot.pd),h('b',{className:'timer'},snapshot.time),meter(roster[match.q.id],snapshot.q,snapshot.qs,snapshot.qd,true)),
       intro<introLength&&h('div',{className:'pre-round'},
         h('button',{className:'plain skip',onClick:()=>{skip.current=true;}},'Saltar intro'),
-        intro>=240?h('div',{className:'round-call'},intro<278?'ROUND 1':'¡PELEEN!'):
-           intro>=120?h('div',{className:'banter '+(intro>=172?'rival':'')},h('strong',null,roster[intro>=172?match.q.id:match.p.id].name),lines[intro>=172?match.q.id:match.p.id]):null),
+        intro>=roundCue?h('div',{className:'round-call'},intro<fightCue?'ROUND 1':'¡PELEEN!'):
+           intro>=120?h('div',{className:'banter '+(intro>=rivalCue?'rival':'')},h('strong',null,roster[intro>=rivalCue?match.q.id:match.p.id].name),fighterLines[intro>=rivalCue?match.q.id:match.p.id]):null),
       snapshot.result&&h('div',{className:'result'},h('h2',null,snapshot.result),h('button',{className:'primary',onClick:duel},'Revancha'),h('button',{className:'plain',onClick:()=>{setHud(null);setMatch(null);}},'Elegir combatiente'))):
     h('div',{className:'select'},h('h2',null,'Elige combatiente'),h('div',{className:'cards'},roster.map((f,i)=>h('button',{key:f.name,className:'card',style:{'--accent':f.color},'aria-pressed':pick===i,onClick:()=>select(i)},
       h('img',{src:paths[i],alt:''}),h('strong',null,f.name),h('span',null,f.title)))),
       h('div',{className:'launch'},h('label',null,'Rival CPU',h('select',{value:rival,onChange:e=>setRival(Number(e.target.value))},roster.map((f,i)=>i===pick?null:h('option',{key:f.name,value:i},f.name)))),h('button',{className:'primary',onClick:duel},'Iniciar duelo')))),
-  h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['␣','Saltar',' '],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['L','Bloquear','l']].map(([key,label,code])=>
+  h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['↑ / ␣','Saltar','arrowup'],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['L','Bloquear','l']].map(([key,label,code])=>
    h('button',{type:'button',key:code,disabled:!match||!!snapshot.result, className:'control',onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);keyset.current.add(code);},onPointerUp:()=>keyset.current.delete(code),onPointerCancel:()=>keyset.current.delete(code),onLostPointerCapture:()=>keyset.current.delete(code)},h('kbd',null,key),label))),
   h('p',{className:'hint'},'↓ o S + J/K para ataques bajos o en picada. Pulsa L justo antes del impacto para hacer parry.'));
 }

@@ -3,20 +3,21 @@ export const roster = [
  {name:'Davidad', title:'Sombra nocturna', color:'#77d9ff', speed:4.4, reach:98, power:9},
  {name:'María', title:'Llama del alba', color:'#ff987d', speed:3.4, reach:132, power:13}
 ];
-export const controls=['a','d','s','arrowdown','arrowleft','arrowright','j','k','l',' ','enter']
-export const attackTiming = {light: {active:8, duration:23}, kick: {active:13, duration:33}};
+export const controls=['a','d','s','arrowdown','arrowleft','arrowright','arrowup','j','k','l',' ','enter']
+export const attackTiming = {light: {active:11, duration:36}, kick: {active:17, duration:49}};
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 export function start(player,rival){
- const fighter=(id,x,face)=>({id,x,y:0,vy:0,face,hp:100,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal'});
- return {p:fighter(player,275,1),q:fighter(rival,685,-1),ticks:0,flash:null,result:null,over:0,events:[]};
+ const fighter=(id,x,face)=>({id,x,y:0,vy:0,face,hp:100,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal'});
+ return {p:fighter(player,275,1),q:fighter(rival,685,-1),ticks:0,aiReadyAt:65,flash:null,result:null,over:0,events:[],voices:[]};
 }
 function strike(f,type){
- if(f.attack || f.stun || f.block || f.dizzy)return;
+ if(f.attack || f.stun || f.block || f.dizzy)return false;
  f.attack=type;
  f.age=0;
  f.aim=f.down?(f.y || f.vy>0?'dive':'low'):'normal';
+ return true;
 }
-function act(f,keys){
+function act(f,keys,voices){
  const guard=keys.has('l'), down=keys.has('s')||keys.has('arrowdown');
  const canGuard=!f.y&&!f.attack&&!f.stun&&!f.dizzy;
  f.block=guard&&canGuard;
@@ -26,13 +27,14 @@ function act(f,keys){
  f.down=down;
  f.crouch=down&&!f.y&&!f.dizzy;
  f.move=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
- const jump=keys.has(' '), freshJump=jump&&!f.jumpHeld;
- f.jumpHeld=jump;
+ const jump=keys.has(' ')||keys.has('arrowup'), freshJump=jump&&!f.jumpHeld;
+ const punch=keys.has('j'), kick=keys.has('k');
+ const attack=kick&&!f.kickHeld?'kick':punch&&!f.punchHeld?'light':null;
+ f.jumpHeld=jump;f.punchHeld=punch;f.kickHeld=kick;
  if(f.stun||f.dizzy)return;
  if(freshJump && !f.attack && !f.block && !f.y && !f.crouch)f.vy=16;
  if(f.attack&&f.y&&down&&f.age<attackTiming[f.attack].active)f.aim='dive';
- if(keys.has('k'))strike(f,'kick');
- else if(keys.has('j'))strike(f,'light');
+ if(attack&&strike(f,attack))voices.push({id:f.id,cue:'attack'});
 }
 function canHit(f,t){
  const reach=(t.x-f.x)*f.face, height=f.y-t.y;
@@ -44,18 +46,21 @@ function canHit(f,t){
 }
 export function advance(g, keys, random=Math.random){
  if(g.result){g.over++;return;}
- g.events.length=0;
+ g.events.length=0;g.voices.length=0;
  const {p,q}=g;
  g.ticks++;
- act(p,keys);
+ act(p,keys,g.voices);
  const gap=Math.abs(p.x-q.x);
  const ai=new Set();
  if(gap>roster[q.id].reach-6)ai.add(q.x<p.x?'d':'a');
- else if(g.ticks%33===0 && random()<.8)ai.add(random()<.37?'k':'j');
  else if(p.attack && (g.ticks%70<14 || (p.age===attackTiming[p.attack].active-2 && g.ticks%7===0)))ai.add('l');
+ else if(g.ticks>=g.aiReadyAt&&!q.attack&&!q.stun&&!q.dizzy){
+   ai.add(random()<.35?'k':'j');
+   g.aiReadyAt=g.ticks+62+Math.floor(random()*24);
+ }
  if(gap<150 && g.ticks%90>70)ai.add('arrowdown');
  if(gap>105 && g.ticks%134===0 && random()<.5)ai.add(' ');
- act(q,ai);
+ act(q,ai,g.voices);
  for(const f of [p,q]){
    f.x=clamp(f.x+f.move*roster[f.id].speed*(f.block?.25:f.attack?.28:f.y?1.08:1)*(f.dizzy||f.crouch?0:f.stun?.15:1),58,902);
    const wasAirborne=f.y>0;
@@ -89,6 +94,7 @@ export function advance(g, keys, random=Math.random){
    f.dizzy=f.parried===3?180:30;
    if(f.parried===3)f.parried=0;
    f.attack=null;f.move=0;
+   if(f.dizzy===180)g.voices.push({id:f.id,cue:'hurt'});
    t.parry=0;
    g.events.push(f.dizzy===180?'dizzy':'parry');
    g.flash={x:t.x,y:t.y,life:22,color:'#9effea',parry:true};
@@ -99,7 +105,7 @@ export function advance(g, keys, random=Math.random){
    const damage=roster[f.id].power+(kick?6:0);
    t.hp=Math.max(0,t.hp-(t.block?Math.ceil(damage*.23):damage));
    t.x=clamp(t.x+f.face*(t.block?7:kick?26:16),58,902);
-   if(!t.block){t.stun=15;t.attack=null;}
+   if(!t.block){t.stun=15;t.attack=null;g.voices.push({id:t.id,cue:'hurt'});}
    g.events.push(t.block?'block':kick?'kick':'punch');
    g.flash={x:t.x-30*f.face,y:t.y,life:17,color:roster[f.id].color,block:t.block};
  }

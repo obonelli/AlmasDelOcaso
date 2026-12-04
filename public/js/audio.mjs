@@ -32,3 +32,38 @@ export function playSound(ctx,name){
   case 'finish': tone(390,190,.32,.11,'triangle');tone(230,130,.5,.085,'triangle',.11);break;
  }
 }
+
+
+const cast=[
+ {lang:'es-MX',voices:/sabina|paulina/i,rate:.94,pitch:1.16,lines:{intro:'A ver si alcanzas a la luna.',attack:'¡Ahora!',hurt:'¡Ah!',win:'La luna sigue en pie.'}},
+ {lang:'es-MX',voices:/raul|jorge|pablo|diego|álvaro/i,rate:.88,pitch:.76,lines:{intro:'Cuando quieras.',attack:'¡Va!',hurt:'¡Uf!',win:'Buen duelo.'}},
+ {lang:'es-MX',voices:/helena|laura|monica|mónica/i,rate:1.13,pitch:1.36,lines:{intro:'¡Vamos, que ya calenté!',attack:'¡Toma!',hurt:'¡Ay!',win:'¡Eso estuvo bueno!'}}
+];
+
+export const fighterLines=cast.map(profile=>profile.lines.intro);
+
+export function createVoicePlayer(ctx){
+ const speech=globalThis.speechSynthesis, Speech=globalThis.SpeechSynthesisUtterance;
+ let voices=speech?.getVoices()??[], last=-10;
+ function play(id,cue){
+  const profile=cast[id];
+  if(!speech||!Speech||!profile?.lines[cue])return;
+  const combat=cue==='attack'||cue==='hurt';
+  if(combat&&(speech.speaking||speech.pending||ctx.currentTime-last<1.15))return;
+  if(combat)last=ctx.currentTime;
+  else speech.cancel();
+  if(!voices.length)voices=speech.getVoices();
+  const spanish=voices.filter(v=>v.lang.toLowerCase().startsWith('es'));
+  const matching=spanish.find(v=>profile.voices.test(v.name));
+  const utterance=new Speech(profile.lines[cue]);
+  const voice=matching??spanish[id]??spanish[0];
+  if(voice)utterance.voice=voice;
+  utterance.lang=voice?.lang??profile.lang;
+  utterance.rate=profile.rate;
+  utterance.pitch=profile.pitch;
+  utterance.volume=combat?.48:.86;
+  speech.speak(utterance);
+ }
+ function stop(){speech?.cancel();last=-10;}
+ return {play,stop};
+}
