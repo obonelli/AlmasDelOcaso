@@ -6,10 +6,23 @@ const names=['itza','davidad','maria'];
 const fighterArt=(name,pose='portrait')=>new URL('../assets/fighters/'+name+'/'+pose+'.webp',import.meta.url).href;
 const propArt=name=>new URL('../assets/props/'+name+'.webp',import.meta.url).href;
 const paths=names.map(name=>fighterArt(name));
-const loadArt=src=>Object.assign(new Image(),{src});
-const portraits=paths.map(loadArt);
-const poses=['guard','windup','punch','kick','hurt','jump','land','block','intro','step0','step1','step2','step3','lowPunch','lowKick','divePunch','diveKick','dizzy0','dizzy1','dashForward0','dashForward1','dashForward2','dashBack0','dashBack1','dashBack2','roll0','roll1','roll2','crouch','lowGuard'];
-const sprites=names.map(n=>Object.fromEntries(poses.map(p=>[p,loadArt(fighterArt(n,p))])));
+function loadArt(src,priority='auto'){
+ const image=new Image();
+ image.fetchPriority=priority;
+ image.src=src;
+ return image;
+}
+const menuPreviews=names.map(name=>framesForMenu(name));
+function framesForMenu(name){
+ return Object.fromEntries(['menuFlow0','menuFlow1','menuFlow2','menuFlow3','menuReady','menuCard'].map(pose=>[pose,loadArt(fighterArt(name,pose),'high')]));
+}
+const portraits=paths.map(src=>loadArt(src));
+const frames=(prefix,count)=>Array.from({length:count},(_,i)=>prefix+i);
+const rollSequence=['roll0','rollFlow0','rollFlow1','rollFlow2','rollFlow3','roll2'];
+const poses=['guard','windup','hurt','jump','land','block','intro','lowPunch','lowKick','divePunch','diveKick','dizzy0','dizzy1','crouch','lowGuard',
+ ...frames('walkFlow',8),...frames('airFlow',4),...frames('punchFlow',4),...frames('kickFlow',4),...rollSequence,
+ ...frames('dashForward',3),...frames('dashBack',3)];
+const sprites=names.map(n=>Object.fromEntries(poses.map(p=>[p,loadArt(fighterArt(n,p),'low')])));
 const motorcycle=loadArt(propArt('moto'));
 const mounted=loadArt(propArt('mounted'));
 const ground=454;
@@ -57,7 +70,7 @@ function introDraw(ctx,g,t){
   const side=i===0?-1:1, start=f.x+side*(f.id===1?510:370);
   const progress=Math.min(1,t/(f.id===1?74:88)), smooth=1-(1-progress)**2;
   const x=start+(f.x-start)*smooth;
-  let y=ground, pose=progress<1?'step'+Math.floor(t/8)%4:'guard';
+  let y=ground, pose=progress<1?'walkFlow'+Math.floor(t/5)%8:'guard';
   if(f.id===1&&t<130){
    if(t<74){bike(ctx,x,f.face,true);if(valid(mounted))continue;y-=65;pose='land';}
    else bike(ctx,x+side*(t-74)*1.55,f.face);
@@ -71,6 +84,26 @@ function introDraw(ctx,g,t){
   paint(ctx,f.id,pose,x,y,f.face,pose==='guard'||pose==='intro'?t:null);
  }
 }
+function airbornePose(f){
+ if(f.vy>17)return 'airFlow0';
+ if(f.vy>6)return 'airFlow1';
+ if(f.vy>=-6)return 'airFlow2';
+ return 'airFlow3';
+}
+function attackSprite(f){
+ const {active,duration}=attackTiming[f.attack];
+ const after=f.age-active;
+ if(f.aim==='normal'){
+   const prefix=f.attack==='kick'?'kickFlow':'punchFlow';
+   if(after<0)return prefix+(f.age<active*.53?0:1);
+   if(after<5)return prefix+2;
+   if(after<Math.min(13,duration-active-4))return prefix+3;
+   return f.y?airbornePose(f):'guard';
+ }
+ if(after<0)return f.y?airbornePose(f):f.aim==='low'?'crouch':'windup';
+ if(after<8)return f.aim+(f.attack==='kick'?'Kick':'Punch');
+ return f.y?airbornePose(f):f.crouch?'crouch':'guard';
+}
 function draw(ctx,g,intro=introLength){
  ctx.clearRect(0,0,960,520);
  if(intro<introLength){introDraw(ctx,g,intro);return;}
@@ -78,19 +111,19 @@ function draw(ctx,g,intro=introLength){
   const color=roster[f.id].color, y=ground-f.y;
   const active=attackTiming[f.attack]?.active??0;
   const attacking=f.attack&&f.age>=active&&f.age<active+8;
-  const attackPose=f.aim==='normal'?(f.attack==='kick'?'kick':'punch'):f.aim+(f.attack==='kick'?'Kick':'Punch');
-  const idlePose=f.y?'jump':f.landing?'land':f.crouch?'crouch':f.walk?'step'+Math.floor(f.walk/5)%4:'guard';
-  let pose=!f.hp?'hurt':f.dizzy?'dizzy'+Math.floor(f.dizzy/7)%2:f.stun?'hurt':f.block?(f.crouch?'lowGuard':'block'):attacking?attackPose:f.attack?(f.y?'jump':f.aim==='low'?'crouch':'windup'):idlePose;
+  const idlePose=f.y?airbornePose(f):f.landing?'land':f.crouch?'crouch':f.walk?'walkFlow'+Math.floor(f.walk/3.8)%8:'guard';
+  let pose=!f.hp?'hurt':f.dizzy?'dizzy'+Math.floor(f.dizzy/7)%2:f.stun?'hurt':f.block?(f.crouch?'lowGuard':'block'):f.attack?attackSprite(f):idlePose;
   let visualFace=f.face;
   if(f.mobility){
    const {kind,dir,age,forward,duration}=f.mobility;
-   const phase=Math.min(2,Math.floor(age*3/duration));
-   pose=(kind==='roll'?'roll':forward?'dashForward':'dashBack')+phase;
+   const count=kind==='roll'?rollSequence.length:3;
+   const phase=Math.min(count-1,Math.floor(age*count/duration));
+   pose=kind==='roll'?rollSequence[phase]:(forward?'dashForward':'dashBack')+phase;
    if(kind==='roll')visualFace=dir;
   }
   const lean=attacking?(f.attack==='kick'?20:15):0;
   shade(ctx,f.x,ground+1,Math.max(24,56-f.y*.23),Math.max(.19,.82-f.y*.016));
-  if(!f.y && f.walk && pose.startsWith('step')){
+  if(!f.y && f.walk && pose.startsWith('walkFlow')){
    shade(ctx,f.x-31,ground,20,.63);shade(ctx,f.x+31,ground,20,.63);
   }
   const resting=f.hp&&!f.y&&!f.attack&&!f.stun&&!f.dizzy&&!f.landing&&!f.mobility&&(f.crouch||f.block||!f.walk);
@@ -119,8 +152,8 @@ function contender(id,side,confirmed){
  const f=roster[id], name=names[id];
  return h('figure',{className:'contender '+side,style:{'--fighter':f.color}},
   h('div',{key:name+'-'+confirmed,className:'contender-art'+(confirmed?' confirmed':' casual')},
-    h('img',{src:fighterArt(name,confirmed?'menuReady':'menuIdle0'),alt:''}),
-    !confirmed&&h('img',{className:'alternate',src:fighterArt(name,'menuIdle1'),alt:''})),
+    confirmed?h('img',{src:menuPreviews[id].menuReady.src,alt:''}):
+     frames('menuFlow',4).map((pose,i)=>h('img',{key:pose,className:'menu-frame frame-'+i,src:menuPreviews[id][pose].src,alt:''}))),
   h('figcaption',null,h('span',null,side==='left'?'JUGADOR':'RIVAL CPU'),h('strong',null,f.name),h('small',null,f.title)));
 }
 function Roster({pick,rival,confirmed,rivalConfirmed,onMove,onChoose,onRival,onLaunch}){
@@ -131,7 +164,7 @@ function Roster({pick,rival,confirmed,rivalConfirmed,onMove,onChoose,onRival,onL
    h('div',{className:'roster-grid','aria-label':'Combatientes'},roster.map((f,i)=>
     h('button',{key:f.name,className:'roster-tile',style:{'--fighter':f.color},'aria-pressed':pick===i,
      onPointerEnter:e=>{if(e.pointerType==='mouse')onMove(i);},onClick:()=>onChoose(i)},
-     h('span',{className:'roster-portrait'},h('img',{src:fighterArt(names[i],'menuCard'),alt:''})),h('span',{className:'roster-name'},f.name)))),
+     h('span',{className:'roster-portrait'},h('img',{src:menuPreviews[i].menuCard.src,alt:''})),h('span',{className:'roster-name'},f.name)))),
    h('div',{className:'rival-picker'},h('span',null,'Rival CPU'),h('div',null,roster.map((f,i)=>i===pick?null:
     h('button',{key:f.name,className:'rival-option','aria-pressed':rival===i,onClick:()=>onRival(i)},f.name)))),
    h('button',{className:'primary match-button',onClick:onLaunch},'Iniciar duelo'),
