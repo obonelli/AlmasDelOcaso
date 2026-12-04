@@ -3,7 +3,7 @@ export const roster = [
  {name:'David', title:'Sombra nocturna', color:'#77d9ff', speed:5.5, reach:98, power:5},
  {name:'María', title:'Llama del alba', color:'#ff987d', speed:4.3, reach:132, power:7}
 ];
-export const controls=['a','d','s','arrowdown','arrowleft','arrowright','arrowup','w','j','k','l',' ','enter']
+export const controls=['a','d','s','arrowdown','arrowleft','arrowright','arrowup','w','j','k','l','i',' ','enter']
 export const mobilityTiming={dash:12,roll:20};
 const dashTapWindow=18, rollBuffer=14;
 const jumpImpulse=21.5, gravity=1.16;
@@ -19,8 +19,8 @@ export function createInputBuffer(){
  };
 }
 export function start(player,rival){
- const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
- return {p:fighter(player,275,1),q:fighter(rival,685,-1),round:1,wins:[0,0],roundResult:null,ticks:0,aiReadyAt:120,flash:null,result:null,over:0,events:[]};
+ const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},grabHeld:false,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
+ return {p:fighter(player,275,1),q:fighter(rival,685,-1),round:1,wins:[0,0],roundResult:null,ticks:0,aiReadyAt:120,grapple:null,flash:null,result:null,over:0,events:[]};
 }
 function strike(f,type){
  if((f.attack && f.age<attackTiming[f.attack].active) || f.stun || f.block || f.dizzy || f.mobility)return;
@@ -129,13 +129,62 @@ function canHit(f,t){
  const halfWidth=h>top-44?24:36;
  return reach>=0&&reach-halfWidth<=tip&&h+radius>=0&&h-radius<=top;
 }
+function grabInput(f,target,keys,pressed,tick){
+ const held=keys.has('i'),tap=pressed?pressed.has('i'):held&&!f.grabHeld;
+ f.grabHeld=held;
+ if(tap&&!f.grabAge&&!f.attack&&!f.mobility&&!f.stun&&!f.dizzy&&!f.y&&tick>=f.nextAttackAt){
+  f.grabAge=1;f.move=0;f.vx=0;f.block=false;f.parry=0;f.crouch=false;f.pendingAttack=null;f.rollQueued=-1;
+ }
+ if(!f.grabAge)return null;
+ f.grabPose='grabReach';
+ const distance=(target.x-f.x)*f.face;
+ if(f.grabAge===5&&distance>0&&distance<=94&&!target.y&&!target.mobility){
+  const dir=horizontal(pressed)||horizontal(keys)||f.face;
+  for(const fighter of [f,target]){
+   fighter.grabAge=0;fighter.attack=null;fighter.pendingAttack=null;fighter.combo=0;
+   fighter.block=false;fighter.parry=0;fighter.vx=0;fighter.move=0;fighter.crouch=false;
+   fighter.grabPose=null;fighter.dizzy=0;fighter.stun=0;fighter.rollQueued=-1;
+  }
+  f.parried=0;
+  return {fromPlayer:false,dir,age:0,origin:target.x,startFace:f.face};
+ }
+ if(++f.grabAge>16){f.grabAge=0;f.grabPose=null;}
+ return null;
+}
+function animateGrab(g){
+ const a=g.grapple,f=a.fromPlayer?g.p:g.q,t=a.fromPlayer?g.q:g.p;
+ const age=++a.age,dir=a.dir;
+ if(age<=12){
+  const turn=Math.max(0,(age-5)/7);
+  t.x=clamp(a.origin+(f.x+dir*52-a.origin)*turn,58,902);
+  t.y=24*Math.sin(turn*Math.PI/2);
+  f.face=age<8?a.startFace:dir;f.grabPose=age<8?'grabReach':'grabThrow';
+  t.face=-a.startFace;t.grabPose=age<5?'hurt':'thrown';
+  if(age===12){a.release=t.x;g.events.push('kickAir');}
+ }else{
+  const u=Math.min(1,(age-12)/23);
+  t.x=clamp(a.release+dir*158*u,58,902);
+  t.y=24*(1-u)+340*u*(1-u);
+  t.face=-dir;t.grabPose=u<1?'thrown':age<44?'knockdown':'land';
+  f.grabPose=age<20?'grabThrow':null;
+  if(age===35){
+   t.hp=Math.max(0,t.hp-9);g.events.push('land');
+   g.flash={x:t.x,y:0,life:10,color:roster[f.id].color,low:true};
+  }
+  if(age>=50){
+   // Leave room for both fighters if the throw ended against the wall.
+   f.x=clamp(t.x-dir*Math.max(65,(t.x-f.x)*dir),58,902);
+   f.face=dir;t.face=-dir;t.grabPose=null;g.grapple=null;
+  }
+ }
+}
 export function advance(g, keys, random=Math.random, presses=null){
  if(g.result||g.roundResult){g.over++;return;}
  g.events.length=0;
  const {p,q}=g;
  const crossings=[];
  g.ticks++;
- act(p,q,keys,g.ticks,true,presses);
+
  const gap=Math.abs(p.x-q.x);
  const ai=new Set();
  const rhythm=g.ticks%150;
@@ -143,13 +192,29 @@ export function advance(g, keys, random=Math.random, presses=null){
  if(gap>roster[q.id].reach-12){
    if(rhythm<103)ai.add(q.x<p.x?'d':'a');
  }else if(g.ticks>=g.aiReadyAt&&!q.attack&&!q.stun&&!q.dizzy){
-   ai.add(random()<.20?'k':'j');
+   const choice=random();
+   ai.add(gap<=90&&choice<.06?'i':choice<.20?'k':'j');
    g.aiReadyAt=g.ticks+112+Math.floor(random()*44);
  }else if(rhythm>=95&&rhythm<111){
    ai.add('l');
    if(g.ticks%300>=150)ai.add('arrowdown');
  }
- act(q,p,ai,g.ticks,false);
+ if(!g.grapple){
+  const playerGrab=grabInput(p,q,keys,presses,g.ticks);
+  const cpuGrab=playerGrab?null:grabInput(q,p,ai,null,g.ticks);
+  if(playerGrab||cpuGrab){
+   g.grapple=playerGrab||cpuGrab;g.grapple.fromPlayer=Boolean(playerGrab);g.events.push('block');
+  }
+ }
+ if(g.grapple){
+  p.grabHeld=keys.has('i');
+  if(g.flash&&--g.flash.life<=0)g.flash=null;
+  animateGrab(g);
+  if(!g.grapple||!p.hp||!q.hp)checkRound(g);
+  return;
+ }
+ if(!p.grabAge)act(p,q,keys,g.ticks,true,presses);
+ if(!q.grabAge)act(q,p,ai,g.ticks,false);
  for(const [f,opponent] of [[p,q],[q,p]]){
    if(f.mobilityLock)f.mobilityLock--;
    if(f.mobility){
@@ -195,8 +260,8 @@ export function advance(g, keys, random=Math.random, presses=null){
    }
  }
  if(p.mobility?.kind!=='roll' && q.mobility?.kind!=='roll' && Math.abs(p.x-q.x)<65 && Math.abs(p.y-q.y)<108){const mid=clamp((p.x+q.x)/2,91,869);const sign=p.x<=q.x?1:-1;p.x=mid-32.5*sign;q.x=mid+32.5*sign;}
- if(!p.y&&!p.attack&&!p.mobility)p.face=p.x<q.x?1:-1;
- if(!q.y&&!q.attack&&!q.mobility)q.face=q.x<p.x?1:-1;
+ if(!p.grabAge&&!p.y&&!p.attack&&!p.mobility)p.face=p.x<q.x?1:-1;
+ if(!q.grabAge&&!q.y&&!q.attack&&!q.mobility)q.face=q.x<p.x?1:-1;
  if(g.flash && --g.flash.life<=0)g.flash=null;
  const hits=[];
  for(const [f,t] of [[p,q],[q,p]]){
@@ -214,7 +279,7 @@ export function advance(g, keys, random=Math.random, presses=null){
    if(!parry)continue;
    f.combo=0;
    f.parried++;
-   f.dizzy=f.parried===3?180:30;
+   f.dizzy=f.parried===3?180:60;
    if(f.parried===3)f.parried=0;
    f.attack=null;f.pendingAttack=null;f.move=0;
    t.parry=0;
@@ -238,7 +303,7 @@ export function advance(g, keys, random=Math.random, presses=null){
    }
    t.hp=Math.max(0,t.hp-(t.block?Math.ceil(damage*.23):damage));
    t.x=clamp(t.x+f.face*(t.block?7:kick?26:16),58,902);
-   if(!t.block){t.stun=f===q?10:15;t.attack=null;t.pendingAttack=null;t.mobility=null;}
+   if(!t.block){t.grabAge=0;t.grabPose=null;t.stun=f===q?10:15;t.attack=null;t.pendingAttack=null;t.mobility=null;}
    g.events.push(t.block?'block':kick?'kick':'punch');
    g.flash={x:t.x-30*f.face,y:t.y,life:17,color:roster[f.id].color,block:t.block,low:t.crouch||f.aim==='low'};
  }
@@ -246,6 +311,10 @@ export function advance(g, keys, random=Math.random, presses=null){
   if(f.parry)f.parry--;
   if(f.dizzy&&!hits.some(hit=>hit.f===f&&hit.parry))f.dizzy--;
  }
+ checkRound(g);
+}
+function checkRound(g){
+ const {p,q}=g;
  if(!p.hp||!q.hp||g.ticks>=99*60){
   g.roundResult=p.hp===q.hp?'Empate':p.hp>q.hp?'Victoria':'Derrota';
   if(p.hp!==q.hp){

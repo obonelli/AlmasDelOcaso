@@ -11,7 +11,7 @@ const match = () => {
 const incoming = (g) => Object.assign(g.q,{attack:'light',connected:false,age:attackTiming.light.active-1,aim:'normal',stun:0,dizzy:0,face:-1});
 
 const g = match();
-for(const [i,duration] of [30,30,180].entries()){
+for(const [i,duration] of [60,60,180].entries()){
  advance(g,keys(),cpu);
  incoming(g);
  advance(g,keys('l'),cpu);
@@ -28,7 +28,7 @@ const reset = match();
 incoming(reset);
 advance(reset,keys('l'),cpu);
 assert.equal(reset.q.parried,1);
-for(let i=0;i<35;i++)advance(reset,keys('l'),cpu);
+for(let i=0;i<65;i++)advance(reset,keys('l'),cpu);
 incoming(reset);
 advance(reset,keys('l'),cpu);
 assert.equal(reset.q.parried,0);
@@ -68,7 +68,7 @@ for(let i=0;i<3;i++){
  assert.equal(cross.p.y,0);
  assert.equal(cross.p.face,-1);
 }
-console.log('Parries, 30/180-tick stun, resets, low attacks, dive attacks and crossing passed.');
+console.log('Parries, 60/180-tick stun, resets, low attacks, dive attacks and crossing passed.');
 
 const pace=match();pace.q.x=800;
 advance(pace,keys('j'),cpu);
@@ -200,7 +200,7 @@ const sparring=start(0,1);
 sparring.p.x=430;sparring.q.x=510;
 let starts=[],last=null;
 for(let t=0;t<440;t++){
- advance(sparring,keys(),()=>0);
+ advance(sparring,keys(),()=>.1);
  if(sparring.q.attack&&!last)starts.push(sparring.ticks);
  last=sparring.q.attack;
  assert.equal(sparring.q.parry,0);
@@ -322,3 +322,24 @@ chain.q.x=chain.p.x+80;
 for(let i=0;i<3;i++)advance(chain,i===0?keys('j'):keys(),cpu);
 assert.equal(chain.p.combo,1);
 console.log('Six timed punches connect for 36 damage; the combo expires between exchanges.');
+
+for(let id=0;id<3;id++){
+ for(const dir of [-1,1]){
+  const g=start(id,(id+1)%3);g.p.x=430;g.q.x=505;
+  advance(g,keys('i'),cpu);
+  for(let i=0;i<4;i++)advance(g,keys(dir<0?'a':'d'),cpu);
+  assert.equal(g.grapple.dir,dir);
+  for(let i=0;i<34;i++)advance(g,keys(dir<0?'d':'a'),cpu);
+  assert.equal(g.q.grabPose,'knockdown');
+  assert.equal(g.q.hp,91);
+  for(let i=0;i<15;i++)advance(g,keys(),cpu);
+  assert.equal(g.grapple,null);assert.equal(g.q.y,0);
+  assert((g.q.x-g.p.x)*dir>=65);
+ }
+}
+for(const [x,face] of [[650,1],[345,1]]){
+ const g=start(0,1);g.p.x=430;g.q.x=x;g.p.face=face;
+ for(let i=0;i<18;i++)advance(g,keys('i'),cpu);
+ assert.equal(g.grapple,null);assert.equal(g.q.hp,100);
+}
+console.log('All three grab, throw in either direction and land once; rear and distant attempts miss.');

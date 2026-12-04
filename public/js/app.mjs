@@ -22,7 +22,7 @@ const frames=(prefix,count)=>Array.from({length:count},(_,i)=>prefix+i);
 const rollSequence=['roll0','rollFlow0','rollFlow1','rollFlow2','rollFlow3','roll2'];
 const poses=['guard','windup','hurt','jump','land','block','intro','lowPunch','lowKick','divePunch','diveKick','dizzy0','dizzy1','crouch','lowGuard',
  ...frames('walkFlow',8),...frames('airFlow',4),...frames('punchFlow',4),...frames('kickFlow',4),...rollSequence,
- ...frames('dashForward',3),...frames('dashBack',3)];
+ 'grabReach','grabThrow','thrown','knockdown',...frames('dashForward',3),...frames('dashBack',3)];
 const sprites=names.map(n=>Object.fromEntries(poses.map(p=>[p,loadArt(fighterArt(n,p),'low')])));
 const motorcycle=loadArt(propArt('moto'));
 const mounted=loadArt(propArt('mounted'));
@@ -126,13 +126,23 @@ function draw(ctx,g,intro=introLength){
    pose=kind==='roll'?rollSequence[phase]:(forward?'dashForward':'dashBack')+phase;
    if(kind==='roll')visualFace=dir;
   }
+  if(f.grabPose)pose=f.grabPose;
   const lean=(f.attack==='kick'?20:15)*extension*(1-recovery)*(1-recovery);
   shade(ctx,f.x,ground+1,Math.max(24,56-f.y*.23),Math.max(.19,.82-f.y*.016));
   if(!f.y && f.walk && pose.startsWith('walkFlow')){
    shade(ctx,f.x-31,ground,20,.63);shade(ctx,f.x+31,ground,20,.63);
   }
-  const resting=f.hp&&!f.y&&!f.attack&&!f.stun&&!f.dizzy&&!f.landing&&!f.mobility&&(f.crouch||f.block||!f.walk);
+  const resting=!f.grabPose&&f.hp&&!f.y&&!f.attack&&!f.stun&&!f.dizzy&&!f.landing&&!f.mobility&&(f.crouch||f.block||!f.walk);
+  ctx.save();
+  if(g.grapple&&pose==='thrown'){
+   const u=Math.min(1,Math.max(0,(g.grapple.age-9)/26));
+   const pivot=y-65;
+   ctx.translate(f.x,pivot);
+   ctx.rotate(g.grapple.dir*Math.sin(Math.PI*u)*[.38,.55,.46][f.id]);
+   ctx.translate(-f.x,-pivot);
+  }
   paint(ctx,f.id,pose,f.x+lean*f.face,y,visualFace,resting?g.ticks:null);
+  ctx.restore();
   ctx.save();ctx.translate(f.x,y);ctx.scale(f.face,1);
   if(f.block){ctx.strokeStyle='#b9efff';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(36,f.crouch?-74:-112,40,f.crouch?55:83,0,-1.35,1.35);ctx.stroke();}
   if(f.attack && f.age>=active && f.age<active+12){
@@ -345,8 +355,8 @@ function App(){
       snapshot.roundResult&&!snapshot.result&&h('div',{className:'result'},h('h2',null,snapshot.roundResult==='Empate'?'Empate':roster[snapshot.roundResult==='Victoria'?match.p.id:match.q.id].name+' gana el round')),
       snapshot.result&&h('div',{className:'result'},h('h2',null,snapshot.result),h('button',{className:'primary',onClick:duel},'Revancha'),h('button',{className:'plain',onClick:rosterBack},'Elegir combatiente'))):
     h(Roster,{pick,rival,confirmed,rivalConfirmed,onMove:select,onChoose:i=>select(i,true),onLaunch:duel})),
-  match&&h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑','Saltar','arrowup'],['Espacio','Rodar',' '],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['L','Bloquear','l']].map(([key,label,code])=>
+  match&&h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑','Saltar','arrowup'],['Espacio','Rodar',' '],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['I','Agarre','i'],['L','Bloquear','l']].map(([key,label,code])=>
    h('button',{type:'button',key:code,disabled:!match||!!snapshot.result, className:'control',onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);input.current.press(code);},onPointerUp:()=>input.current.release(code),onPointerCancel:()=>input.current.release(code),onLostPointerCapture:()=>input.current.release(code)},h('kbd',null,key),label))),
-  match&&h('p',{className:'hint'},'Doble toque ←/→ o A/D para dash. Espacio para rodar hacia el rival. Mantén la dirección contraria para alejarte. Mantén W + A/D para encadenar saltos.'));
+  match&&h('p',{className:'hint'},'I de cerca para agarrar. Elige ←/→ al conectar. Doble toque ←/→ o A/D para dash. Espacio para rodar hacia el rival. Mantén la dirección contraria para alejarte. Mantén W + A/D para encadenar saltos.'));
 }
 ReactDOM.render(h(App),document.getElementById('root'));

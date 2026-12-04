@@ -24,3 +24,5 @@ En el selector, usa ←/→ para recorrer combatientes y ↑/↓ para mover la s
 Para jugar en local, ejecuta `python -m http.server 8000 --directory public` y abre `http://localhost:8000`. Para probar el motor, ejecuta `node tests/engine.test.mjs`.
 
 En Vercel importa el repositorio desde GitHub. La configuración sirve `public/` desde `main` como un sitio estático.
+
+- I para agarrar de frente a corta distancia. Al conectar, usa izquierda o derecha para lanzar. El parry aturde 1 segundo y el tercero consecutivo, 3 segundos.
