@@ -184,3 +184,27 @@ assert.equal(aerial.p.mobility,null);
 input.clear();frame(aerial);frame(aerial);
 assert.equal(aerial.p.mobility?.kind,'roll','a roll buffered just before landing still executes');
 console.log('Fast taps, bite-sized jump, instant startup, lenient chord and buffered rolls passed.');
+
+
+const lowGuard=match();
+for(let i=0;i<7;i++)advance(lowGuard,keys('s','l'),cpu);
+incoming(lowGuard);lowGuard.q.aim='low';
+advance(lowGuard,keys('s','l'),cpu);
+assert(lowGuard.p.crouch&&lowGuard.p.block);
+assert(lowGuard.p.hp>90&&lowGuard.p.hp<100);
+assert(lowGuard.events.includes('block')&&lowGuard.flash.low);
+advance(lowGuard,keys('s'),cpu);
+assert(lowGuard.p.crouch&&!lowGuard.p.block);
+
+const sparring=start(0,1);
+sparring.p.x=430;sparring.q.x=510;
+let starts=[],last=null;
+for(let t=0;t<440;t++){
+ advance(sparring,keys(),()=>0);
+ if(sparring.q.attack&&!last)starts.push(sparring.ticks);
+ last=sparring.q.attack;
+ assert.equal(sparring.q.parry,0);
+}
+assert(starts.length>=2&&starts.length<=4);
+assert(starts[0]>=120&&starts.slice(1).every((t,i)=>t-starts[i]>=112));
+console.log('Low guard, slower sparring attacks and no CPU parries passed.');

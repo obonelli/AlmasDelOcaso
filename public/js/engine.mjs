@@ -20,7 +20,7 @@ export function createInputBuffer(){
 }
 export function start(player,rival){
  const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},attackTaps:{j:-100,k:-100},rollQueued:-100,pendingAttack:null});
- return {p:fighter(player,275,1),q:fighter(rival,685,-1),ticks:0,aiReadyAt:65,flash:null,result:null,over:0,events:[]};
+ return {p:fighter(player,275,1),q:fighter(rival,685,-1),ticks:0,aiReadyAt:120,flash:null,result:null,over:0,events:[]};
 }
 function strike(f,type){
  if(f.attack || f.stun || f.block || f.dizzy || f.mobility)return;
@@ -42,7 +42,7 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
  const tapped=(key,repeated)=>presses?presses.has(key):keys.has(key)&&!repeated;
  const guardTap=tapped('l',f.guardHeld);
  f.block=(guard||guardTap)&&ready&&!f.y;
- if(f.block&&guardTap)f.parry=6;
+ if(f.block&&guardTap&&canRoll)f.parry=6;
  if(!f.block)f.parry=0;
  f.guardHeld=guard;
  f.down=down;
@@ -115,14 +115,17 @@ export function advance(g, keys, random=Math.random, presses=null){
  act(p,q,keys,g.ticks,true,presses);
  const gap=Math.abs(p.x-q.x);
  const ai=new Set();
- if(gap>roster[q.id].reach-6)ai.add(q.x<p.x?'d':'a');
- else if(p.attack && (g.ticks%70<14 || (p.age===attackTiming[p.attack].active-2 && g.ticks%7===0)))ai.add('l');
- else if(g.ticks>=g.aiReadyAt&&!q.attack&&!q.stun&&!q.dizzy){
-   ai.add(random()<.35?'k':'j');
-   g.aiReadyAt=g.ticks+62+Math.floor(random()*24);
+ const rhythm=g.ticks%150;
+ // The sparring rival has long, predictable pauses for trying new moves.
+ if(gap>roster[q.id].reach-12){
+   if(rhythm<103)ai.add(q.x<p.x?'d':'a');
+ }else if(g.ticks>=g.aiReadyAt&&!q.attack&&!q.stun&&!q.dizzy){
+   ai.add(random()<.20?'k':'j');
+   g.aiReadyAt=g.ticks+112+Math.floor(random()*44);
+ }else if(rhythm>=95&&rhythm<111){
+   ai.add('l');
+   if(g.ticks%300>=150)ai.add('arrowdown');
  }
- if(gap<150 && g.ticks%90>70)ai.add('arrowdown');
- if(gap>105 && g.ticks%134===0 && random()<.5)ai.add(' ');
  act(q,p,ai,g.ticks,false);
  for(const [f,opponent] of [[p,q],[q,p]]){
    if(f.mobilityLock)f.mobilityLock--;
@@ -144,7 +147,7 @@ export function advance(g, keys, random=Math.random, presses=null){
      }
    }else{
      const grounded=!f.y&&!f.vy;
-     const target=f.move*roster[f.id].speed*(f.block?.25:f.attack?.28:grounded?1:1.34);
+     const target=f.move*roster[f.id].speed*(f===q?.65:1)*(f.block?.25:f.attack?.28:grounded?1:1.34);
      if(f.dizzy||f.crouch||f.stun)f.vx=0;
      else{
        f.vx+=(target-f.vx)*(grounded?.72:.54);
@@ -192,7 +195,7 @@ export function advance(g, keys, random=Math.random, presses=null){
    f.attack=null;f.pendingAttack=null;f.move=0;
    t.parry=0;
    g.events.push(f.dizzy===180?'dizzy':'parry');
-   g.flash={x:t.x,y:t.y,life:22,color:'#9effea',parry:true};
+   g.flash={x:t.x,y:t.y,life:22,color:'#9effea',parry:true,low:t.crouch};
  }
  for(const {f,t,kick,parry} of hits){
    if(parry||f.dizzy)continue;
@@ -200,9 +203,9 @@ export function advance(g, keys, random=Math.random, presses=null){
    const damage=roster[f.id].power+(kick?6:0);
    t.hp=Math.max(0,t.hp-(t.block?Math.ceil(damage*.23):damage));
    t.x=clamp(t.x+f.face*(t.block?7:kick?26:16),58,902);
-   if(!t.block){t.stun=15;t.attack=null;t.pendingAttack=null;t.mobility=null;}
+   if(!t.block){t.stun=f===q?10:15;t.attack=null;t.pendingAttack=null;t.mobility=null;}
    g.events.push(t.block?'block':kick?'kick':'punch');
-   g.flash={x:t.x-30*f.face,y:t.y,life:17,color:roster[f.id].color,block:t.block};
+   g.flash={x:t.x-30*f.face,y:t.y,life:17,color:roster[f.id].color,block:t.block,low:t.crouch||f.aim==='low'};
  }
  for(const f of [p,q]){
   if(f.parry)f.parry--;
