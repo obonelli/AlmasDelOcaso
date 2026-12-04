@@ -43,23 +43,25 @@ function shade(ctx,x,y,w,alpha){
  shadow.addColorStop(0,'rgba(7,4,14,'+alpha+')');shadow.addColorStop(1,'#07040e00');
  ctx.fillStyle=shadow;ctx.fillRect(-w,-w,w*2,w*2);ctx.restore();
 }
+// Packed in the same pose order as sprites, eight cells per page.
+const wearPages=names.map(name=>Array.from({length:Math.ceil(poses.length/8)},(_,page)=>
+ loadArt(fighterArt(name,'wearPage'+page),'low')));
+const poseSlots=new Map(poses.map((pose,i)=>[pose,i]));
 const wornFrames=new WeakMap();
-function wornFrame(img,tier){
+function wornFrame(img,id,pose,tier){
  if(!tier)return img;
+ const slot=poseSlots.get(pose),page=wearPages[id][Math.floor(slot/8)];
+ if(!valid(page))return img;
  let variants=wornFrames.get(img);
  if(!variants){variants=[];wornFrames.set(img,variants);}
  if(variants[tier])return variants[tier];
- const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
- const brush=c.getContext('2d');
- brush.drawImage(img,0,0);brush.globalCompositeOperation='source-atop';
- brush.fillStyle=tier===2?'#452c3250':'#6c494127';brush.fillRect(0,0,c.width,c.height);
- // Short frayed seams and dusty cloth folds clipped to the pose's painted silhouette.
- for(let i=0;i<(tier===2?35:15);i++){
-  const x=c.width*(.27+((i*37)%61)/140),y=c.height*(.32+((i*23)%67)/106);
-  const len=3+(i%5)*1.5;
-  brush.strokeStyle=i%3?'#432938b0':'#d4b69eab';brush.lineWidth=i%3?1.4:1;
-  brush.beginPath();brush.moveTo(x,y);brush.lineTo(x+len*.6,y-1);brush.lineTo(x+len,y-3);brush.stroke();
- }
+ const c=document.createElement('canvas');c.width=img.width;c.height=240;
+ const brush=c.getContext('2d'),x=slot%8*300,y=(tier-1)*480,offset=(img.width-300)/2;
+ brush.drawImage(img,0,0);
+ brush.globalCompositeOperation='source-atop';
+ brush.drawImage(page,x,y,300,240,offset,0,300,240);
+ brush.globalCompositeOperation='destination-out';
+ brush.drawImage(page,x,y+240,300,240,offset,0,300,240);
  variants[tier]=c;return c;
 }
 function idleFrame(tick,id){
@@ -73,10 +75,12 @@ function paint(ctx,id,pose,x,y,face,tick=null,hp=100){
  const index=pose==='guard'&&tick!==null?idleFrame(tick,id):pose.startsWith('cast')?3+Number(pose.slice(4)):null;
  const special=index===null?null:combatFrames[id][tier][index];
  const inhale=tick!==null&&['crouch','block','lowGuard'].includes(pose)&&((tick+id*31)%96)>=29&&((tick+id*31)%96)<65;
- const regular=(inhale&&valid(sprites[id][pose+'Inhale'])?sprites[id][pose+'Inhale']:sprites[id][pose])??sprites[id].guard;
+ const poseName=inhale&&valid(sprites[id][pose+'Inhale'])?pose+'Inhale':pose;
+ const regular=sprites[id][poseName]??sprites[id].guard;
  const frame=valid(special)?special:valid(regular)?regular:portraits[id];
  if(!valid(frame))return;
- const img=wornFrame(frame,tier);
+ // The bespoke idle and casting sequences already include both worn costumes.
+ const img=frame===regular?wornFrame(frame,id,sprites[id][poseName]?poseName:'guard',tier):frame;
  ctx.save();ctx.translate(x,y);ctx.scale(face,1);
  ctx.drawImage(img,-img.width/2,-240,img.width,240);
  ctx.restore();
@@ -464,6 +468,6 @@ function App(){
     h(Roster,{pick,rival,confirmed,rivalConfirmed,onMove:select,onChoose:i=>select(i,true),onLaunch:duel})),
   match&&h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑','Saltar','arrowup'],['Espacio','Rodar',' '],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['I','Agarre','i'],['L','Bloquear','l']].map(([key,label,code])=>
    h('button',{type:'button',key:code,disabled:!match||!!snapshot.result, className:'control',onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);input.current.press(code);},onPointerUp:()=>input.current.release(code),onPointerCancel:()=>input.current.release(code),onLostPointerCapture:()=>input.current.release(code)},h('kbd',null,key),label))),
-  match&&h('p',{className:'hint'},'↓ y luego ←/→ (o S y luego A/D) para lanzar un proyectil. I de cerca para agarrar. Elige ←/→ al conectar. Doble toque ←/→ o A/D para dash. Espacio para rodar hacia el rival. Mantén la dirección contraria para alejarte. Mantén W + A/D para encadenar saltos.'));
+  match&&h('p',{className:'hint'},'Proyectil: ↓, luego ←/→ + J (o S, luego A/D + J). I de cerca para agarrar. Elige ←/→ al conectar. Doble toque ←/→ o A/D para dash. Espacio para rodar hacia el rival. Mantén la dirección contraria para alejarte. Mantén W + A/D para encadenar saltos.'));
 }
 ReactDOM.render(h(App),document.getElementById('root'));

@@ -398,14 +398,29 @@ for(const [down,left,right] of [['s','a','d'],['arrowdown','arrowleft','arrowrig
   g.aiReadyAt=2000;
   advance(g,keys(down),cpu,keys(down));advance(g,keys(),cpu);
   advance(g,keys(direction),cpu,keys(direction));
+  assert.equal(g.p.cast,null);
+  advance(g,keys(direction,'j'),cpu,keys('j'));
   assert.equal(g.p.cast.dir,dir);
   let emitted=0;
   for(let i=0;i<80;i++){
    advance(g,keys(),cpu);
-   if(g.events.some(e=>e.endsWith('Shot')))emitted++;
+   if(g.events.some(e=>e.endsWith('Shot'))){
+    emitted++;
+    if(id===2){assert.equal(g.shots[0].y,147);assert((g.shots[0].x-g.p.x)*dir>=85);}
+   }
   }
   assert.equal(emitted,1);assert.equal(g.q.hp,100-[8,5,10][id]);
   assert.equal(g.shots.length,0);
  }
 }
 console.log('Three ranged powers hit once in either direction on both keyboard layouts.');
+
+for(const [down,side] of [['s','d'],['arrowdown','arrowleft']]){
+ const g=start(2,0);
+ advance(g,keys(down),cpu);advance(g,keys(side,'j'),cpu);
+ assert.equal(g.p.cast.dir,side==='d'?1:-1);
+ const late=start(2,0);
+ advance(late,keys(down),cpu);advance(late,keys(side),cpu);
+ for(let i=0;i<12;i++)advance(late,keys(),cpu);
+ advance(late,keys('j'),cpu);assert.equal(late.p.cast,null);assert.equal(late.p.attack,'light');
+}

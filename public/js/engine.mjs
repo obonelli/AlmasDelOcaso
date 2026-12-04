@@ -19,7 +19,7 @@ export function createInputBuffer(){
  };
 }
 export function start(player,rival){
- const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},cast:null,castReadyAt:0,downUntil:-1,grabHeld:false,push:0,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
+ const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},cast:null,castReadyAt:0,downUntil:-1,shotUntil:-1,shotDir:0,grabHeld:false,push:0,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
  return {p:fighter(player,275,1),q:fighter(rival,685,-1),round:1,wins:[0,0],roundResult:null,ticks:0,aiReadyAt:120,shots:[],grapple:null,wallImpact:null,flash:null,result:null,over:0,events:[]};
 }
 function strike(f,type){
@@ -48,7 +48,7 @@ function horizontal(keys){
 const spells=[
  {windup:12,recovery:17,speed:7,damage:8,push:9,height:132,radius:18,cooldown:65},
  {windup:7,recovery:12,speed:14,damage:5,push:5,height:143,radius:8,cooldown:49},
- {windup:16,recovery:20,speed:9,damage:10,push:17,height:51,radius:19,cooldown:80}
+ {windup:16,recovery:20,speed:9,damage:10,push:17,height:147,radius:19,cooldown:80}
 ];
 function startCast(f,dir,tick){
  f.face=dir;f.move=0;f.vx=0;f.crouch=false;f.block=false;f.parry=0;
@@ -88,12 +88,16 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
  const direction=horizontal(keys);
  const tapDirection=presses?horizontal(presses):(direction!==f.directionHeld?direction:0);
  if(down||presses?.has('s')||presses?.has('arrowdown'))f.downUntil=tick+12;
- if(canRoll&&tapDirection&&tick<=f.downUntil&&tick>=f.castReadyAt&&ready&&!f.attack&&!f.block&&!f.y){
-  startCast(f,tapDirection,tick);f.directionHeld=direction;return;
+ const punchTap=tapped('j',f.punchHeld),kickTap=tapped('k',f.kickHeld);
+ if(tapDirection){
+  f.shotUntil=tick<=f.downUntil?tick+9:-1;
+  f.shotDir=tapDirection;
  }
  f.directionHeld=direction;f.move=tapDirection||direction;
-
- const punchTap=tapped('j',f.punchHeld),kickTap=tapped('k',f.kickHeld);
+ if(canRoll&&punchTap&&tick<=f.shotUntil&&tick>=f.castReadyAt&&ready&&!f.attack&&!f.block&&!f.y){
+  f.punchHeld=keys.has('j');f.shotUntil=-1;
+  startCast(f,f.shotDir,tick);return;
+ }
  f.jumpHeld=jump;f.punchHeld=keys.has('j');f.kickHeld=keys.has('k');
  if(canRoll){
    const rollTap=tapped(' ',f.rollHeld);
@@ -169,7 +173,7 @@ function grabInput(f,target,keys,pressed,tick){
  if(f.grabAge===5&&distance>0&&distance<=94&&!target.y&&!target.mobility){
   const dir=horizontal(pressed)||horizontal(keys)||f.face;
   for(const fighter of [f,target]){
-   fighter.cast=null;fighter.downUntil=-1;fighter.push=0;fighter.grabAge=0;fighter.attack=null;fighter.pendingAttack=null;fighter.combo=0;
+   fighter.cast=null;fighter.downUntil=-1;fighter.shotUntil=-1;fighter.push=0;fighter.grabAge=0;fighter.attack=null;fighter.pendingAttack=null;fighter.combo=0;
    fighter.block=false;fighter.parry=0;fighter.vx=0;fighter.move=0;fighter.crouch=false;
    fighter.grabPose=null;fighter.dizzy=0;fighter.stun=0;fighter.rollQueued=-1;
   }
@@ -294,7 +298,7 @@ export function advance(g, keys, random=Math.random, presses=null){
    if(f.cast){
     const cast=f.cast,spell=spells[f.id];cast.age++;f.face=cast.dir;
     if(cast.age===spell.windup){
-     g.shots.push({player:f===p,id:f.id,dir:cast.dir,x:f.x+cast.dir*54,y:spell.height,age:0});
+     g.shots.push({player:f===p,id:f.id,dir:cast.dir,x:f.x+cast.dir*(f.id===2?88:54),y:spell.height,age:0});
      g.events.push(['moonShot','shadowShot','fireShot'][f.id]);
     }
     if(cast.age>=spell.windup+spell.recovery)f.cast=null;
@@ -414,7 +418,7 @@ export function advance(g, keys, random=Math.random, presses=null){
     }
     t.x=clamp(t.x+dir*(kick?12:7),58,902);
    }
-   if(!t.block){t.cast=null;t.downUntil=-1;t.grabAge=0;t.grabPose=null;t.stun=f===q?10:15;t.attack=null;t.pendingAttack=null;t.mobility=null;}
+   if(!t.block){t.cast=null;t.downUntil=-1;t.shotUntil=-1;t.grabAge=0;t.grabPose=null;t.stun=f===q?10:15;t.attack=null;t.pendingAttack=null;t.mobility=null;}
    g.events.push(t.block?'block':kick?'kick':'punch');
    g.flash={x:t.x-30*f.face,y:t.y,life:17,color:roster[f.id].color,block:t.block,low:t.crouch||f.aim==='low'};
  }
