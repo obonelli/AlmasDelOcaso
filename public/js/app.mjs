@@ -1,6 +1,6 @@
 import {playSound} from './audio.mjs';
 const {useEffect,useRef,useState}=React;
-import {roster,start,advance,controls,attackTiming} from './engine.mjs';
+import {roster,start,advance,controls,attackTiming,createInputBuffer} from './engine.mjs';
 const h=React.createElement;
 const names=['itza','davidad','maria'];
 const fighterArt=(name,pose='portrait')=>new URL('../assets/fighters/'+name+'/'+pose+'.webp',import.meta.url).href;
@@ -79,7 +79,7 @@ function draw(ctx,g,intro=introLength){
   const active=attackTiming[f.attack]?.active??0;
   const attacking=f.attack&&f.age>=active&&f.age<active+8;
   const attackPose=f.aim==='normal'?(f.attack==='kick'?'kick':'punch'):f.aim+(f.attack==='kick'?'Kick':'Punch');
-  const idlePose=f.y?'jump':f.landing||f.crouch?'land':f.walk?'step'+Math.floor(f.walk/6)%4:'guard';
+  const idlePose=f.y?'jump':f.landing||f.crouch?'land':f.walk?'step'+Math.floor(f.walk/5)%4:'guard';
   let pose=!f.hp?'hurt':f.dizzy?'dizzy'+Math.floor(f.dizzy/7)%2:f.stun?'hurt':f.block?'block':attacking?attackPose:f.attack?(f.y?'jump':f.aim==='low'?'land':'windup'):idlePose;
   let visualFace=f.face;
   if(f.mobility){
@@ -138,7 +138,8 @@ function Roster({pick,rival,onMove,onChoose,onRival,onLaunch}){
 function App(){
  const [pick,setPick]=useState(0),[rival,setRival]=useState(1),[match,setMatch]=useState(null),[hud,setHud]=useState(null),[intro,setIntro]=useState(0),[muted,setMuted]=useState(false);
  const music=useRef(null);
- const keyset=useRef(new Set()),canvas=useRef(null),skip=useRef(false),audio=useRef(null),silence=useRef(false);
+ const input=useRef(null),canvas=useRef(null),skip=useRef(false),audio=useRef(null),silence=useRef(false);
+ if(!input.current)input.current=createInputBuffer();
  function unlock(){
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(Audio&&!audio.current)audio.current=new Audio();
@@ -168,7 +169,7 @@ function App(){
   if(match)music.current.pause();
   else playMenu();
  },[match]);
- function duel(){unlock();sound('menuConfirm');music.current?.pause();keyset.current.clear();skip.current=false;setIntro(0);setHud(null);setMatch(start(pick,rival));}
+ function duel(){unlock();sound('menuConfirm');music.current?.pause();input.current.clear();skip.current=false;setIntro(0);setHud(null);setMatch(start(pick,rival));}
  function select(i,confirm=false){
   unlock();playMenu();
   if(confirm)sound('menuConfirm');else if(i!==pick)sound('menuMove');
@@ -200,8 +201,8 @@ function App(){
  },[match,pick,rival]);
  useEffect(()=>{
   if(!match)return;
-  const keys=keyset.current,ctx=canvas.current.getContext('2d');
-  let handle, previous=0, accumulated=0, introTick=0;
+  const keys=input.current,ctx=canvas.current.getContext('2d');
+  let handle, previous=0, accumulated=0, introTick=0, shownIntro=-1, lastHud='';
   function loop(now){
    accumulated+=Math.min(100,previous?now-previous:0);previous=now;
    while(accumulated>=1000/60){
@@ -213,7 +214,9 @@ function App(){
       if(introTick===fightCue)sound('fight');
       if(introTick===introLength)keys.clear();
     } else {
-      const finished=match.result;advance(match,keys);
+      const finished=match.result;
+      const {held,pressed}=keys.sample();
+      advance(match,held,Math.random,pressed);
       if(!finished){
        for(const event of match.events)sound(event);
        if(match.result)sound('finish');
@@ -222,12 +225,15 @@ function App(){
     accumulated-=1000/60;
    }
    draw(ctx,match,introTick);
-   setIntro(introTick);
-   setHud({p:match.p.hp,q:match.q.hp,ps:match.p.parried,qs:match.q.parried,pd:match.p.dizzy,qd:match.q.dizzy,time:Math.max(0,99-Math.floor(match.ticks/60)),result:match.result});
+   const cue=[introLength,fightCue,roundCue,rivalCue,120,0].find(t=>introTick>=t);
+   if(cue!==shownIntro){shownIntro=cue;setIntro(cue);}
+   const hud={p:match.p.hp,q:match.q.hp,ps:match.p.parried,qs:match.q.parried,pd:Boolean(match.p.dizzy),qd:Boolean(match.q.dizzy),time:Math.max(0,99-Math.floor(match.ticks/60)),result:match.result};
+   const signature=Object.values(hud).join('|');
+   if(signature!==lastHud){lastHud=signature;setHud(hud);}
    if(!match.result)handle=requestAnimationFrame(loop);
   }
-  function down(e){let k=e.key.toLowerCase();if(controls.includes(k)){e.preventDefault();if(k==='enter'){skip.current=true;}else keys.add(k);}}
-  function up(e){keys.delete(e.key.toLowerCase());}
+  function down(e){if(match.result)return;const k=e.key.toLowerCase();if(controls.includes(k)){e.preventDefault();if(k==='enter'){skip.current=true;}else if(!e.repeat)keys.press(k);}}
+  function up(e){keys.release(e.key.toLowerCase());}
   function clear(){keys.clear();}
   handle=requestAnimationFrame(loop);
   addEventListener('keydown',down);addEventListener('keyup',up);addEventListener('blur',clear);
@@ -250,7 +256,7 @@ function App(){
       snapshot.result&&h('div',{className:'result'},h('h2',null,snapshot.result),h('button',{className:'primary',onClick:duel},'Revancha'),h('button',{className:'plain',onClick:()=>{setHud(null);setMatch(null);}},'Elegir combatiente'))):
     h(Roster,{pick,rival,onMove:select,onChoose:i=>select(i,true),onRival:chooseRival,onLaunch:duel})),
   match&&h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑ / ␣','Saltar','arrowup'],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['L','Bloquear','l']].map(([key,label,code])=>
-   h('button',{type:'button',key:code,disabled:!match||!!snapshot.result, className:'control',onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);keyset.current.add(code);},onPointerUp:()=>keyset.current.delete(code),onPointerCancel:()=>keyset.current.delete(code),onLostPointerCapture:()=>keyset.current.delete(code)},h('kbd',null,key),label))),
+   h('button',{type:'button',key:code,disabled:!match||!!snapshot.result, className:'control',onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);input.current.press(code);},onPointerUp:()=>input.current.release(code),onPointerCancel:()=>input.current.release(code),onLostPointerCapture:()=>input.current.release(code)},h('kbd',null,key),label))),
   match&&h('p',{className:'hint'},'Doble toque ←/→ o A/D para dash. Pulsa J + K para rodar hacia el rival. ↓ + J/K ataca bajo o en picada.'));
 }
 ReactDOM.render(h(App),document.getElementById('root'));

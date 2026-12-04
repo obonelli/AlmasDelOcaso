@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {advance, start, attackTiming, mobilityTiming} from '../public/js/engine.mjs';
+import {advance, start, attackTiming, mobilityTiming, createInputBuffer} from '../public/js/engine.mjs';
 
 const cpu = () => .99;
 const keys = (...buttons) => new Set(buttons);
@@ -72,9 +72,9 @@ console.log('Parries, 30/180-tick stun, resets, low attacks, dive attacks and cr
 
 const pace=match();pace.q.x=800;
 advance(pace,keys('j'),cpu);
-for(let i=0;i<4;i++)advance(pace,keys(),cpu);
 assert.equal(pace.p.attack,'light');
-advance(pace,keys(),cpu);
+assert.equal(pace.p.age,1);
+for(let i=0;i<8;i++)advance(pace,keys(),cpu);
 advance(pace,keys('k'),cpu);
 assert.equal(pace.p.attack,'light');
 for(let i=0;i<attackTiming.light.duration+20;i++)advance(pace,keys('k'),cpu);
@@ -112,7 +112,7 @@ for(const side of [-1,1]){
  roll.p.x=side===1?60:900;roll.q.x=side===1?136:824;
  roll.p.face=side;roll.q.face=-side;
  advance(roll,keys('j'),cpu);
- assert.equal(roll.p.attack,null);
+ assert.equal(roll.p.attack,'light');
  advance(roll,keys('j','k'),cpu);
  assert.equal(roll.p.mobility?.kind,'roll');
  assert(roll.events.includes('roll'));
@@ -149,3 +149,38 @@ assert.equal(retreat.p.mobility?.cross,false);
 for(let i=0;i<mobilityTiming.roll;i++)advance(retreat,keys(),cpu);
 assert(retreat.p.x<300);
 console.log('Directed rolls cross the opponent at short/long range and on both screen edges.');
+
+const sampled=match();
+sampled.q.x=850;
+const input=createInputBuffer();
+function frame(g){
+ const {held,pressed}=input.sample();
+ advance(g,held,cpu,pressed);
+}
+input.press('w');input.release('w');frame(sampled);
+assert(sampled.p.y>0,'a key tap between animation frames still jumps');
+let time=1,height=sampled.p.y;
+while(sampled.p.y>0&&time<50){frame(sampled);time++;height=Math.max(height,sampled.p.y);}
+assert(time<42&&height>190&&height<225);
+const fast=match();fast.q.x=850;
+input.clear();input.press('j');input.release('j');frame(fast);
+assert.equal(fast.p.attack,'light');
+assert.equal(fast.p.age,1);
+for(let i=0;i<4;i++)frame(fast);
+input.press('k');input.release('k');frame(fast);
+assert.equal(fast.p.mobility?.kind,'roll','J then K still rolls even if each tap is released');
+assert.equal(fast.p.attack,null);
+const buffered=match();buffered.q.x=850;
+buffered.p.attack='kick';buffered.p.age=attackTiming.kick.duration-9;
+input.clear();input.press('j');input.press('k');frame(buffered);
+assert.equal(buffered.p.mobility,null);
+input.release('j');input.release('k');
+for(let i=0;i<12;i++)frame(buffered);
+assert.equal(buffered.p.mobility?.kind,'roll','a late recovery roll fires at the next legal frame');
+const aerial=match();aerial.q.x=850;
+aerial.p.y=14;aerial.p.vy=-8;
+input.clear();input.press('j');input.press('k');frame(aerial);
+assert.equal(aerial.p.mobility,null);
+input.clear();frame(aerial);frame(aerial);
+assert.equal(aerial.p.mobility?.kind,'roll','a roll buffered just before landing still executes');
+console.log('Fast taps, bite-sized jump, instant startup, lenient chord and buffered rolls passed.');

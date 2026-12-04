@@ -1,15 +1,25 @@
 export const roster = [
- {name:'Itza', title:'Guardiana lunar', color:'#c6a4ff', speed:3.7, reach:116, power:10},
- {name:'David', title:'Sombra nocturna', color:'#77d9ff', speed:4.4, reach:98, power:9},
- {name:'María', title:'Llama del alba', color:'#ff987d', speed:3.4, reach:132, power:13}
+ {name:'Itza', title:'Guardiana lunar', color:'#c6a4ff', speed:4.7, reach:116, power:10},
+ {name:'David', title:'Sombra nocturna', color:'#77d9ff', speed:5.5, reach:98, power:9},
+ {name:'María', title:'Llama del alba', color:'#ff987d', speed:4.3, reach:132, power:13}
 ];
 export const controls=['a','d','s','arrowdown','arrowleft','arrowright','arrowup','w','j','k','l',' ','enter']
-export const mobilityTiming={dash:15,roll:25};
-const dashTapWindow=17, chordWindow=4;
-export const attackTiming = {light: {active:11, duration:36}, kick: {active:17, duration:49}};
+export const mobilityTiming={dash:12,roll:20};
+const dashTapWindow=18, chordWindow=7, rollBuffer=14;
+const jumpImpulse=21.5, gravity=1.16;
+export const attackTiming = {light: {active:9, duration:33}, kick: {active:14, duration:44}};
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+export function createInputBuffer(){
+ const held=new Set(),presses=new Set();
+ return {
+   press(key){if(!held.has(key))presses.add(key);held.add(key);},
+   release(key){held.delete(key);},
+   sample(){const input={held,pressed:new Set(presses)};presses.clear();return input;},
+   clear(){held.clear();presses.clear();}
+ };
+}
 export function start(player,rival){
- const fighter=(id,x,face)=>({id,x,y:0,vy:0,face,hp:100,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},pendingAttack:null});
+ const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},attackTaps:{j:-100,k:-100},rollQueued:-100,pendingAttack:null});
  return {p:fighter(player,275,1),q:fighter(rival,685,-1),ticks:0,aiReadyAt:65,flash:null,result:null,over:0,events:[]};
 }
 function strike(f,type){
@@ -20,54 +30,75 @@ function strike(f,type){
 }
 function beginMobility(f,kind,dir,opponent){
  const cross=kind==='roll'&&(opponent.x-f.x)*dir>0;
- const duration=cross?Math.max(mobilityTiming.roll,Math.ceil((Math.abs(opponent.x-f.x)+65)/16)):mobilityTiming[kind];
+ const duration=cross?Math.max(mobilityTiming.roll,Math.ceil((Math.abs(opponent.x-f.x)+65)/21)):mobilityTiming[kind];
  f.mobility={kind,dir,age:0,forward:dir===f.face,cross,duration};
- f.block=false;f.parry=0;f.crouch=false;f.pendingAttack=null;
+ f.block=false;f.parry=0;f.crouch=false;f.pendingAttack=null;f.rollQueued=-100;f.vx=0;
+ f.attack=null;
  f.lastTap[-1]=f.lastTap[1]=-100;
 }
-function act(f,opponent,keys,tick,canRoll=true){
+function act(f,opponent,keys,tick,canRoll=true,presses=null){
  const guard=keys.has('l'), down=keys.has('s')||keys.has('arrowdown');
  const ready=!f.attack&&!f.stun&&!f.dizzy&&!f.mobility;
- f.block=guard&&ready&&!f.y;
- if(f.block&&!f.guardHeld)f.parry=6;
+ const tapped=(key,repeated)=>presses?presses.has(key):keys.has(key)&&!repeated;
+ const guardTap=tapped('l',f.guardHeld);
+ f.block=(guard||guardTap)&&ready&&!f.y;
+ if(f.block&&guardTap)f.parry=6;
  if(!f.block)f.parry=0;
  f.guardHeld=guard;
  f.down=down;
  f.crouch=down&&!f.y&&!f.dizzy&&!f.mobility;
  const direction=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
- const directionTap=direction!==0&&direction!==f.directionHeld;
- f.directionHeld=direction;f.move=direction;
- const jump=keys.has(' ')||keys.has('arrowup')||keys.has('w'), freshJump=jump&&!f.jumpHeld;
- const punch=keys.has('j'),kick=keys.has('k'),punchTap=punch&&!f.punchHeld,kickTap=kick&&!f.kickHeld;
- f.jumpHeld=jump;f.punchHeld=punch;f.kickHeld=kick;
- if(f.stun||f.dizzy||f.mobility){f.pendingAttack=null;return;}
- const oppositePending=f.pendingAttack&&(punchTap&&f.pendingAttack.type==='kick'||kickTap&&f.pendingAttack.type==='light');
- if(canRoll&&ready&&!f.y&&!f.block&&!f.mobilityLock&&(punchTap&&kickTap||oppositePending&&punch&&kick)){
-   beginMobility(f,'roll',direction||f.face,opponent);return;
- }
- if(directionTap){
-   const doubleTap=tick-f.lastTap[direction]<=dashTapWindow;
-   f.lastTap[direction]=tick;
-   if(doubleTap&&ready&&!f.y&&!f.block&&!f.crouch&&!f.mobilityLock){
-     beginMobility(f,'dash',direction,opponent);return;
+ const tappedRight=presses?.has('d')||presses?.has('arrowright');
+ const tappedLeft=presses?.has('a')||presses?.has('arrowleft');
+ const tapDirection=presses?(tappedRight===tappedLeft?0:tappedRight?1:-1):(direction!==f.directionHeld?direction:0);
+ f.directionHeld=direction;f.move=direction||tapDirection;
+ const jump=keys.has(' ')||keys.has('arrowup')||keys.has('w');
+ const freshJump=presses?[' ','arrowup','w'].some(key=>presses.has(key)):jump&&!f.jumpHeld;
+ const punchTap=tapped('j',f.punchHeld),kickTap=tapped('k',f.kickHeld);
+ f.jumpHeld=jump;f.punchHeld=keys.has('j');f.kickHeld=keys.has('k');
+ if(canRoll){
+   if(punchTap)f.attackTaps.j=tick;
+   if(kickTap)f.attackTaps.k=tick;
+   const chord=(punchTap||kickTap)&&(
+    f.punchHeld&&f.kickHeld||tick-Math.min(f.attackTaps.j,f.attackTaps.k)<=chordWindow
+   );
+   if(chord){
+     f.rollQueued=tick+rollBuffer;
+     f.attackTaps.j=f.attackTaps.k=-100;
+     f.pendingAttack=null;
+   }
+   const startup=f.attack&&f.age<attackTiming[f.attack].active-1;
+   const canCancelDash=f.mobility?.kind==='dash';
+   if(f.rollQueued>=tick&&!f.y&&!f.stun&&!f.dizzy&&!f.mobilityLock&&
+    (!f.attack||startup)&&(!f.mobility||canCancelDash)){
+     beginMobility(f,'roll',direction||(opponent.x>=f.x?1:-1),opponent);return;
    }
  }
- if(freshJump && ready && !f.block && f.y===0 && !f.crouch)f.vy=16;
+ if(f.stun||f.dizzy||f.mobility){f.pendingAttack=null;return;}
+ if(tapDirection){
+   const doubleTap=tick-f.lastTap[tapDirection]<=dashTapWindow;
+   f.lastTap[tapDirection]=tick;
+   if(doubleTap&&ready&&!f.y&&!f.block&&!f.crouch&&!f.mobilityLock){
+     beginMobility(f,'dash',tapDirection,opponent);return;
+   }
+ }
+ if(freshJump && ready && !f.block && !f.y && !f.crouch)f.vy=jumpImpulse;
  if(f.attack&&f.y&&down&&f.age<attackTiming[f.attack].active)f.aim='dive';
  const attack=kickTap?'kick':punchTap?'light':null;
- if(!canRoll){if(attack)strike(f,attack);return;}
- if(attack&&ready&&!f.block&&!f.pendingAttack)f.pendingAttack={type:attack,at:tick+chordWindow,down};
- if(f.pendingAttack&&f.y&&down)f.pendingAttack.down=true;
- if(f.pendingAttack&&tick>=f.pendingAttack.at){
-   const pending=f.pendingAttack;
-   f.pendingAttack=null;
-   f.down=down||pending.down;
-   strike(f,pending.type);
-   f.down=down;
+ if(f.rollQueued>=tick)return;
+ if(attack){
+   if(ready&&!f.block)strike(f,attack);
+   else if(canRoll&&f.attack&&attackTiming[f.attack].duration-f.age<=7)
+     f.pendingAttack={type:attack,until:tick+8,down};
+ }
+ if(f.pendingAttack&&tick>f.pendingAttack.until)f.pendingAttack=null;
+ if(f.pendingAttack&&ready&&!f.attack&&!f.block){
+   const pending=f.pendingAttack;f.pendingAttack=null;
+   f.down=down||pending.down;strike(f,pending.type);f.down=down;
  }
 }
 function canHit(f,t){
- if(t.mobility?.kind==='roll'&&(t.mobility.cross||t.mobility.age>=3&&t.mobility.age<=20))return false;
+ if(t.mobility?.kind==='roll'&&(t.mobility.cross||t.mobility.age>=3&&t.mobility.age<t.mobility.duration-3))return false;
  const reach=(t.x-f.x)*f.face, height=f.y-t.y;
  const maxReach=roster[f.id].reach+(f.attack==='kick'?43:0)-(f.aim==='low'?9:0);
  if(reach<=0||reach>=maxReach)return false;
@@ -75,13 +106,13 @@ function canHit(f,t){
  if(f.aim==='low')return Math.abs(height)<=34;
  return Math.abs(height)<(t.crouch?42:65);
 }
-export function advance(g, keys, random=Math.random){
+export function advance(g, keys, random=Math.random, presses=null){
  if(g.result){g.over++;return;}
  g.events.length=0;
  const {p,q}=g;
  const crossings=[];
  g.ticks++;
- act(p,q,keys,g.ticks);
+ act(p,q,keys,g.ticks,true,presses);
  const gap=Math.abs(p.x-q.x);
  const ai=new Set();
  if(gap>roster[q.id].reach-6)ai.add(q.x<p.x?'d':'a');
@@ -98,28 +129,35 @@ export function advance(g, keys, random=Math.random){
    if(f.mobility){
      const action=f.mobility;
      if(action.age===0)g.events.push(action.kind);
-     const speed=action.kind==='roll'?(action.age<3?3:action.age<21?10.5:4):Math.max(2,11-action.age*.61);
+     const speed=action.kind==='roll'?(action.age<2?7:action.age<action.duration-4?14:6):Math.max(4,14-action.age*.76);
      if(action.cross){
        const destination=clamp(opponent.x+action.dir*65,58,902);
        const remaining=action.duration-action.age;
        const distance=(destination-f.x)*action.dir;
-       const step=distance>0?Math.max(3,distance/remaining):0;
+       const step=distance>0?Math.max(5,distance/remaining):0;
        f.x=clamp(f.x+action.dir*Math.min(Math.max(0,distance),step),58,902);
      }else f.x=clamp(f.x+action.dir*speed,58,902);
      action.age++;
      if(action.age>=action.duration){
        if(action.cross)crossings.push({f,opponent,dir:action.dir});
-       f.mobility=null;f.mobilityLock=action.kind==='roll'?18:8;
+       f.mobility=null;f.mobilityLock=action.kind==='roll'?10:5;
      }
    }else{
-     f.x=clamp(f.x+f.move*roster[f.id].speed*(f.block?.25:f.attack?.28:f.y?1.08:1)*(f.dizzy||f.crouch?0:f.stun?.15:1),58,902);
+     const grounded=!f.y&&!f.vy;
+     const target=f.move*roster[f.id].speed*(f.block?.25:f.attack?.28:grounded?1:1.34);
+     if(f.dizzy||f.crouch||f.stun)f.vx=0;
+     else{
+       f.vx+=(target-f.vx)*(grounded?.72:.54);
+       if(Math.abs(f.vx)<.08)f.vx=0;
+     }
+     f.x=clamp(f.x+f.vx,58,902);
    }
    const wasAirborne=f.y>0;
    if(!wasAirborne && f.vy>0)g.events.push('jump');
-   f.y=Math.max(0,f.y+f.vy);f.vy=f.y>0?f.vy-.63:0;
+   f.y=Math.max(0,f.y+f.vy);f.vy=f.y>0?f.vy-gravity:0;
    if(f.landing)f.landing--;
-   if(wasAirborne && !f.y){f.landing=8;g.events.push('land');}
-   if(f.move && !f.y && !f.attack && !f.block && !f.stun && !f.mobility)f.walk++;else f.walk=0;
+   if(wasAirborne && !f.y){f.landing=5;g.events.push('land');}
+   if(Math.abs(f.vx)>.5 && !f.y && !f.attack && !f.block && !f.stun && !f.mobility)f.walk+=Math.abs(f.vx)/roster[f.id].speed;else f.walk=0;
    if(f.stun)f.stun--;
    
  }
