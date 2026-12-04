@@ -271,7 +271,7 @@ function contender(id,side,confirmed){
   h(MenuPortrait,{id,side,confirmed}),
   h('figcaption',null,h('strong',null,f.name),h('small',null,f.title)));
 }
-const gameVersion='1.3.0';
+const gameVersion='1.4.0';
 const techniqueRows=[
  ['A / D · ← / →','Caminar'],['Doble toque adelante','Mantén el segundo toque para correr'],['W / ↑','Saltar'],['S / ↓','Agacharse'],
  ['U / I','Puño medio / fuerte'],['J / K','Patada media / fuerte'],
@@ -304,9 +304,30 @@ function Roster({pick,rival,confirmed,rivalConfirmed,onMove,onChoose,onLaunch}){
     h('img',{className:'roster-portrait',src:menuPreviews[i].selectFace.src,alt:''}))))),
   h('button',{className:'primary match-button',disabled:!rivalConfirmed,onClick:onLaunch},'FIGHT!'));
 }
+const amigaEnding=new URL('../assets/endings/amiga.mp4',import.meta.url).href;
+const ilusoEnding=new URL('../assets/endings/iluso.mp4',import.meta.url).href;
+function itzaEnding(match){
+ if(!match?.result)return null;
+ const won=match.result==='Victoria', winner=won?match.p:match.q, other=won?match.q:match.p;
+ if(winner.id!==0)return null;
+ return other.id===1?ilusoEnding:other.id===2?amigaEnding:null;
+}
+function VictoryMovie({src,muted,onFinish}){
+ const video=useRef(null);
+ const [needsPlay,setNeedsPlay]=useState(false);
+ function play(){
+  video.current?.play().then(()=>setNeedsPlay(false)).catch(()=>setNeedsPlay(true));
+ }
+ useEffect(()=>{play();},[src]);
+ return h('div',{className:'victory-movie'},
+  h('video',{ref:video,src,muted,playsInline:true,onEnded:onFinish,onError:onFinish,'aria-label':'Despedida de Itza'}),
+  needsPlay&&h('button',{className:'primary movie-play',onClick:play},'Reproducir escena'),
+  h('button',{className:'plain movie-skip',onClick:onFinish},'Saltar escena'));
+}
 function App(){
  const [pick,setPick]=useState(0),[rival,setRival]=useState(1),[match,setMatch]=useState(null),[hud,setHud]=useState(null),[intro,setIntro]=useState(0),[muted,setMuted]=useState(false);
  const [confirmed,setConfirmed]=useState(false),[rivalConfirmed,setRivalConfirmed]=useState(false);
+ const [endingSeen,setEndingSeen]=useState(false);
  const music=useRef(null),voice=useRef(null);
  const activeTrack=fighterTracks[match?.musicFighter??pick];
  const input=useRef(null),canvas=useRef(null),skip=useRef(false),audio=useRef(null),silence=useRef(false);
@@ -371,7 +392,7 @@ function App(){
  },[match,activeTrack]);
  function duel(){
   unlock();stopVoice();sound('menuConfirm');music.current?.pause();input.current.clear();
-  skip.current=false;setIntro(0);setHud(null);
+  setEndingSeen(false);skip.current=false;setIntro(0);setHud(null);
   setMatch({...start(pick,rival),musicFighter:chooseBattleFighter(pick,rival)});
  }
  function rosterBack(){
@@ -483,6 +504,7 @@ function App(){
  function meter(f,hp,streak=0,dizzy=0,right=false){return h('div',{className:'fighter-hud'+(right?' right':''),style:{'--accent':f.color}},
    h('strong',null,f.name),h('div',{className:'meter',role:'meter','aria-label':'Vida de '+f.name,'aria-valuenow':hp,'aria-valuemin':0,'aria-valuemax':100},h('i',{style:{width:hp+'%'}})),
    (streak>0||dizzy>0)&&h('small',{className:'parry-count'},dizzy?'Aturdido':streak+' / 3 parries recibidos'));}
+ const ending=hud?.result&&!endingSeen?itzaEnding(match):null;
  const snapshot=hud??{p:100,q:100,time:99};
  return h('main',{className:match?'':'selection-screen',onPointerDown:match?undefined:playMenu},
   h('audio',{ref:music,loop:true,preload:'metadata',src:activeTrack}),
@@ -496,7 +518,8 @@ function App(){
         intro>=roundCue?h('div',{className:'round-call'},intro<fightCue?'ROUND '+match.round:'¡PELEEN!'):
            intro>=120?h('div',{className:'banter '+(intro>=rivalCue?'rival':'')},h('strong',null,roster[intro>=rivalCue?match.q.id:match.p.id].name),fighterLines[intro>=rivalCue?match.q.id:match.p.id]):null),
       snapshot.roundResult&&!snapshot.result&&h('div',{className:'result'},h('h2',null,snapshot.roundResult==='Empate'?'Empate':roster[snapshot.roundResult==='Victoria'?match.p.id:match.q.id].name+' gana el round')),
-      snapshot.result&&h('div',{className:'result'},h('h2',null,snapshot.result),h('button',{className:'primary',onClick:duel},'Revancha'),h('button',{className:'plain',onClick:rosterBack},'Elegir combatiente'))):
+      ending&&h(VictoryMovie,{src:ending,muted,onFinish:()=>setEndingSeen(true)}),
+      snapshot.result&&!ending&&h('div',{className:'result'},h('h2',null,snapshot.result),h('button',{className:'primary',onClick:duel},'Revancha'),h('button',{className:'plain',onClick:rosterBack},'Elegir combatiente'))):
     h(Roster,{pick,rival,confirmed,rivalConfirmed,onMove:select,onChoose:i=>select(i,true),onLaunch:duel})),
   match&&h('footer',{className:'touch-controls'},[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑','Saltar','arrowup'],['Espacio','Rodar',' '],['↓','Agacharse','arrowdown'],['U','Puño medio','u'],['I','Puño fuerte','i'],['O','Agarre','o'],['J','Patada media','j'],['K','Patada fuerte','k'],['L','Guardia','l']].map(([key,label,code])=>
    h('button',{type:'button',key:code,disabled:!match||!!snapshot.result, className:'control',onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);input.current.press(code);},onPointerUp:()=>input.current.release(code),onPointerCancel:()=>input.current.release(code),onLostPointerCapture:()=>input.current.release(code)},h('kbd',null,key),label))));
