@@ -390,3 +390,22 @@ for(let id=0;id<3;id++){
  }
 }
 console.log('All fighters link both strikes after a throw on either wall.');
+
+for(const [down,left,right] of [['s','a','d'],['arrowdown','arrowleft','arrowright']]){
+ for(let id=0;id<3;id++)for(const dir of [-1,1]){
+  const g=start(id,(id+1)%3),direction=dir<0?left:right;
+  g.p.x=480-dir*150;g.q.x=480+dir*150;
+  g.aiReadyAt=2000;
+  advance(g,keys(down),cpu,keys(down));advance(g,keys(),cpu);
+  advance(g,keys(direction),cpu,keys(direction));
+  assert.equal(g.p.cast.dir,dir);
+  let emitted=0;
+  for(let i=0;i<80;i++){
+   advance(g,keys(),cpu);
+   if(g.events.some(e=>e.endsWith('Shot')))emitted++;
+  }
+  assert.equal(emitted,1);assert.equal(g.q.hp,100-[8,5,10][id]);
+  assert.equal(g.shots.length,0);
+ }
+}
+console.log('Three ranged powers hit once in either direction on both keyboard layouts.');

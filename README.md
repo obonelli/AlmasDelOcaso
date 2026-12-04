@@ -26,3 +26,6 @@ Para jugar en local, ejecuta `python -m http.server 8000 --directory public` y a
 En Vercel importa el repositorio desde GitHub. La configuración sirve `public/` desde `main` como un sitio estático.
 
 - I para agarrar de frente a corta distancia. Al conectar, usa izquierda o derecha para lanzar. El parry aturde 1 segundo y el tercero consecutivo, 3 segundos.
+
+- Para disparar, pulsa abajo y enseguida izquierda o derecha. También funciona con S y luego A o D. Itza lanza una media luna ondulante (8), David un dardo veloz (5) y María una llamarada baja (10). Los valores entre paréntesis indican daño sin bloqueo.
+- Las apariencias de combate cambian a 66 y 33 puntos de vida y se restauran al empezar cada round.

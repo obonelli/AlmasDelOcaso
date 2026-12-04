@@ -19,6 +19,9 @@ export function playSound(ctx,name){
  switch(name){
   case 'menuMove': tone(560,760,.075,.105,'triangle');tone(1040,810,.065,.045,'sine',.018);break;
   case 'menuConfirm': tone(440,660,.12,.115,'triangle');tone(740,910,.18,.1,'triangle',.06);tone(1110,1110,.21,.065,'sine',.096);break;
+  case 'moonShot': tone(530,890,.24,.085,'sine');tone(790,1380,.16,.05,'triangle',.04);break;
+  case 'shadowShot': tone(1260,240,.1,.10,'triangle');break;
+  case 'fireShot': noise(.27,.19,1600);tone(130,49,.22,.10);break;
   case 'dash': noise(.14,.12,1800);break;
   case 'roll': noise(.25,.17,920);tone(155,63,.22,.08,'triangle');break;
   case 'jump': tone(156,460,.15,.07,'triangle');break;

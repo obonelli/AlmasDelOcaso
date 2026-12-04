@@ -20,10 +20,12 @@ function framesForMenu(name){
 const portraits=paths.map(src=>loadArt(src));
 const frames=(prefix,count)=>Array.from({length:count},(_,i)=>prefix+i);
 const rollSequence=['roll0','rollFlow0','rollFlow1','rollFlow2','rollFlow3','roll2'];
-const poses=['guard','windup','hurt','jump','land','block','intro','lowPunch','lowKick','divePunch','diveKick','dizzy0','dizzy1','crouch','lowGuard',
+const poses=['crouchInhale','lowGuardInhale','blockInhale','guard','windup','hurt','jump','land','block','intro','lowPunch','lowKick','divePunch','diveKick','dizzy0','dizzy1','crouch','lowGuard',
  ...frames('walkFlow',8),...frames('airFlow',4),...frames('punchFlow',4),...frames('kickFlow',4),...rollSequence,
  ...frames('signature',5),'grabReach','thrown','knockdown',...frames('dashForward',3),...frames('dashBack',3)];
 const sprites=names.map(n=>Object.fromEntries(poses.map(p=>[p,loadArt(fighterArt(n,p),'low')])));
+const combatFrames=names.map(n=>Array.from({length:3},(_,tier)=>
+ Array.from({length:8},(_,i)=>loadArt(fighterArt(n,'combat'+tier+'_'+i),'low'))));
 const motorcycle=loadArt(propArt('moto'));
 const mounted=loadArt(propArt('mounted'));
 const ground=454;
@@ -41,25 +43,42 @@ function shade(ctx,x,y,w,alpha){
  shadow.addColorStop(0,'rgba(7,4,14,'+alpha+')');shadow.addColorStop(1,'#07040e00');
  ctx.fillStyle=shadow;ctx.fillRect(-w,-w,w*2,w*2);ctx.restore();
 }
-function paint(ctx,id,pose,x,y,face,tick=null){
- const frame=sprites[id][pose], usable=valid(frame);
- const img=usable?frame:portraits[id];
- if(!valid(img))return;
- const height=usable?240:218, width=height*img.width/img.height;
- ctx.save();ctx.translate(x,y);ctx.scale(face,1);
- if(tick===null){
-  ctx.drawImage(img,-width/2,-height,width,height);
- }else{
-  // Keep the bottom strip on the floor and stretch only the body above it.
-  const legRatio=['land','crouch','lowGuard'].includes(pose)?.16:.29;
-  const cut=Math.round(img.height*(1-legRatio));
-  const legHeight=height*(img.height-cut)/img.height;
-  const torsoHeight=height-legHeight;
-  const phase=tick*(.047+id*.004)+id*1.8;
-  const breath=Math.sin(phase)*2.8+Math.sin(2*phase+.6)*.65;
-  ctx.drawImage(img,0,0,img.width,cut,-width/2,-height-breath,width,torsoHeight+breath);
-  ctx.drawImage(img,0,cut,img.width,img.height-cut,-width/2,-legHeight,width,legHeight);
+const wornFrames=new WeakMap();
+function wornFrame(img,tier){
+ if(!tier)return img;
+ let variants=wornFrames.get(img);
+ if(!variants){variants=[];wornFrames.set(img,variants);}
+ if(variants[tier])return variants[tier];
+ const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+ const brush=c.getContext('2d');
+ brush.drawImage(img,0,0);brush.globalCompositeOperation='source-atop';
+ brush.fillStyle=tier===2?'#452c3250':'#6c494127';brush.fillRect(0,0,c.width,c.height);
+ // Short frayed seams and dusty cloth folds clipped to the pose's painted silhouette.
+ for(let i=0;i<(tier===2?35:15);i++){
+  const x=c.width*(.27+((i*37)%61)/140),y=c.height*(.32+((i*23)%67)/106);
+  const len=3+(i%5)*1.5;
+  brush.strokeStyle=i%3?'#432938b0':'#d4b69eab';brush.lineWidth=i%3?1.4:1;
+  brush.beginPath();brush.moveTo(x,y);brush.lineTo(x+len*.6,y-1);brush.lineTo(x+len,y-3);brush.stroke();
  }
+ variants[tier]=c;return c;
+}
+function idleFrame(tick,id){
+ const t=(tick+id*31)%192;
+ if(t>=139&&t<146)return 2;
+ const breath=t%96;
+ return breath<17?0:breath<28?6:breath<40?7:breath<57?1:breath<69?7:breath<80?6:0;
+}
+function paint(ctx,id,pose,x,y,face,tick=null,hp=100){
+ const tier=hp>66?0:hp>33?1:2;
+ const index=pose==='guard'&&tick!==null?idleFrame(tick,id):pose.startsWith('cast')?3+Number(pose.slice(4)):null;
+ const special=index===null?null:combatFrames[id][tier][index];
+ const inhale=tick!==null&&['crouch','block','lowGuard'].includes(pose)&&((tick+id*31)%96)>=29&&((tick+id*31)%96)<65;
+ const regular=(inhale&&valid(sprites[id][pose+'Inhale'])?sprites[id][pose+'Inhale']:sprites[id][pose])??sprites[id].guard;
+ const frame=valid(special)?special:valid(regular)?regular:portraits[id];
+ if(!valid(frame))return;
+ const img=wornFrame(frame,tier);
+ ctx.save();ctx.translate(x,y);ctx.scale(face,1);
+ ctx.drawImage(img,-img.width/2,-240,img.width,240);
  ctx.restore();
 }
 function bike(ctx,x,face,riding=false){
@@ -135,6 +154,24 @@ function drawGlass(ctx,g){
  }
  ctx.restore();
 }
+function drawShot(ctx,shot){
+ const tint=['#d9a3ff','#66e9ff','#ff792c'][shot.id];
+ ctx.save();ctx.translate(shot.x,ground-shot.y);ctx.scale(shot.dir,1);
+ ctx.shadowColor=tint;ctx.shadowBlur=11;ctx.fillStyle=tint;
+ if(shot.id===0){
+  ctx.rotate(shot.age*.12);
+  ctx.beginPath();ctx.arc(0,0,17,-1.3,1.3+Math.PI);ctx.quadraticCurveTo(12,1,17*Math.cos(-1.3),17*Math.sin(-1.3));ctx.fill();
+ }else if(shot.id===1){
+  ctx.beginPath();ctx.moveTo(-36,0);ctx.lineTo(0,-6);ctx.lineTo(15,0);ctx.lineTo(-2,5);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#dcffff';ctx.fillRect(-17,-1,25,2);
+ }else{
+  const flicker=Math.sin(shot.age*.7)*4;
+  ctx.beginPath();ctx.moveTo(-27,-13+flicker);ctx.quadraticCurveTo(-9,-7,-12,-20);
+  ctx.bezierCurveTo(17,-14,27,7,7,14);ctx.quadraticCurveTo(-8,18,-35,4);ctx.lineTo(-15,2);ctx.fill();
+  ctx.fillStyle='#ffe497';ctx.beginPath();ctx.ellipse(4,3,9,6,0,0,Math.PI*2);ctx.fill();
+ }
+ ctx.restore();
+}
 function draw(ctx,g,intro=introLength){
  ctx.clearRect(0,0,960,520);
  if(intro<introLength){introDraw(ctx,g,intro);return;}
@@ -154,6 +191,11 @@ function draw(ctx,g,intro=introLength){
    pose=kind==='roll'?rollSequence[phase]:(forward?'dashForward':'dashBack')+phase;
    if(kind==='roll')visualFace=dir;
   }
+  if(f.cast){
+   const release=[12,7,16][f.id];
+   pose='cast'+(f.cast.age<release?0:f.cast.age<release+5?1:2);
+   visualFace=f.cast.dir;
+  }
   if(f.grabPose)pose=f.grabPose;
   const lean=(f.attack==='kick'?20:15)*extension*(1-recovery)*(1-recovery);
   shade(ctx,f.x,ground+1,Math.max(24,56-f.y*.23),Math.max(.19,.82-f.y*.016));
@@ -170,7 +212,7 @@ function draw(ctx,g,intro=introLength){
    ctx.rotate(g.grapple.dir*Math.sin(Math.PI*u)*[.55,2.6,.32][owner.id]);
    ctx.translate(-f.x,-pivot);
   }
-  paint(ctx,f.id,pose,f.x+lean*f.face,y,visualFace,resting?g.ticks:null);
+  paint(ctx,f.id,pose,f.x+lean*f.face,y,visualFace,resting?g.ticks:null,f.hp);
   ctx.restore();
   ctx.save();ctx.translate(f.x,y);ctx.scale(f.face,1);
   if(f.block){ctx.strokeStyle='#b9efff';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(36,f.crouch?-74:-112,40,f.crouch?55:83,0,-1.35,1.35);ctx.stroke();}
@@ -185,6 +227,7 @@ function draw(ctx,g,intro=introLength){
   }
   ctx.restore();
  }
+ for(const shot of g.shots)drawShot(ctx,shot);
  if(g.flash){
   const fx=g.flash;ctx.save();ctx.translate(fx.x,(fx.low?392:332)-fx.y);ctx.globalAlpha=Math.min(1,fx.life/17);ctx.strokeStyle=fx.block?'#d4f6ff':fx.color;
   for(let i=0;i<9;i++){ctx.rotate(Math.PI*2/9);ctx.lineWidth=i%2?2:4;ctx.beginPath();ctx.moveTo(11,0);ctx.lineTo((18-fx.life)*2+23,0);ctx.stroke();}
@@ -421,6 +464,6 @@ function App(){
     h(Roster,{pick,rival,confirmed,rivalConfirmed,onMove:select,onChoose:i=>select(i,true),onLaunch:duel})),
   match&&h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑','Saltar','arrowup'],['Espacio','Rodar',' '],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['I','Agarre','i'],['L','Bloquear','l']].map(([key,label,code])=>
    h('button',{type:'button',key:code,disabled:!match||!!snapshot.result, className:'control',onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);input.current.press(code);},onPointerUp:()=>input.current.release(code),onPointerCancel:()=>input.current.release(code),onLostPointerCapture:()=>input.current.release(code)},h('kbd',null,key),label))),
-  match&&h('p',{className:'hint'},'I de cerca para agarrar. Elige ←/→ al conectar. Doble toque ←/→ o A/D para dash. Espacio para rodar hacia el rival. Mantén la dirección contraria para alejarte. Mantén W + A/D para encadenar saltos.'));
+  match&&h('p',{className:'hint'},'↓ y luego ←/→ (o S y luego A/D) para lanzar un proyectil. I de cerca para agarrar. Elige ←/→ al conectar. Doble toque ←/→ o A/D para dash. Espacio para rodar hacia el rival. Mantén la dirección contraria para alejarte. Mantén W + A/D para encadenar saltos.'));
 }
 ReactDOM.render(h(App),document.getElementById('root'));

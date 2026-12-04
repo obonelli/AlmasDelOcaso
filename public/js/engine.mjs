@@ -19,8 +19,8 @@ export function createInputBuffer(){
  };
 }
 export function start(player,rival){
- const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},grabHeld:false,push:0,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
- return {p:fighter(player,275,1),q:fighter(rival,685,-1),round:1,wins:[0,0],roundResult:null,ticks:0,aiReadyAt:120,grapple:null,wallImpact:null,flash:null,result:null,over:0,events:[]};
+ const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},cast:null,castReadyAt:0,downUntil:-1,grabHeld:false,push:0,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
+ return {p:fighter(player,275,1),q:fighter(rival,685,-1),round:1,wins:[0,0],roundResult:null,ticks:0,aiReadyAt:120,shots:[],grapple:null,wallImpact:null,flash:null,result:null,over:0,events:[]};
 }
 function strike(f,type){
  if((f.attack && f.age<attackTiming[f.attack].active) || f.stun || f.block || f.dizzy || f.mobility)return;
@@ -45,7 +45,31 @@ function horizontal(keys){
  }
  return dir;
 }
+const spells=[
+ {windup:12,recovery:17,speed:7,damage:8,push:9,height:132,radius:18,cooldown:65},
+ {windup:7,recovery:12,speed:14,damage:5,push:5,height:143,radius:8,cooldown:49},
+ {windup:16,recovery:20,speed:9,damage:10,push:17,height:51,radius:19,cooldown:80}
+];
+function startCast(f,dir,tick){
+ f.face=dir;f.move=0;f.vx=0;f.crouch=false;f.block=false;f.parry=0;
+ f.pendingAttack=null;f.rollQueued=-1;f.downUntil=-1;
+ f.cast={age:0,dir};f.castReadyAt=tick+spells[f.id].cooldown;
+}
+function advanceShots(g,hits){
+ for(const shot of g.shots){
+  const f=shot.player?g.p:g.q,t=shot.player?g.q:g.p,spell=spells[f.id];
+  shot.age++;shot.x+=shot.dir*spell.speed;
+  if(f.id===0)shot.y=spell.height+20*Math.sin(shot.age*.10);
+  const top=t.y+(t.crouch?164:215);
+  if(Math.abs(t.x-shot.x)<=27+spell.radius&&shot.y+spell.radius>=t.y&&shot.y-spell.radius<=top&&
+     !g.grapple&&t.mobility?.kind!=='roll'){
+   hits.push({f,t,shot,parry:t.block&&t.parry>0});shot.done=true;
+  }
+ }
+ g.shots=g.shots.filter(s=>!s.done&&s.x>=0&&s.x<=960);
+}
 function act(f,opponent,keys,tick,canRoll=true,presses=null){
+ if(f.cast)return;
  const guard=keys.has('l'), down=keys.has('s')||keys.has('arrowdown');
  const jump=keys.has('arrowup')||keys.has('w');
  const jumpPressed=presses?(presses.has('arrowup')||presses.has('w')):jump&&!f.jumpHeld;
@@ -63,6 +87,10 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
  f.crouch=down&&!f.y&&!f.dizzy&&!f.mobility;
  const direction=horizontal(keys);
  const tapDirection=presses?horizontal(presses):(direction!==f.directionHeld?direction:0);
+ if(down||presses?.has('s')||presses?.has('arrowdown'))f.downUntil=tick+12;
+ if(canRoll&&tapDirection&&tick<=f.downUntil&&tick>=f.castReadyAt&&ready&&!f.attack&&!f.block&&!f.y){
+  startCast(f,tapDirection,tick);f.directionHeld=direction;return;
+ }
  f.directionHeld=direction;f.move=tapDirection||direction;
 
  const punchTap=tapped('j',f.punchHeld),kickTap=tapped('k',f.kickHeld);
@@ -132,7 +160,7 @@ function canHit(f,t){
 function grabInput(f,target,keys,pressed,tick){
  const held=keys.has('i'),tap=pressed?pressed.has('i'):held&&!f.grabHeld;
  f.grabHeld=held;
- if(tap&&!f.grabAge&&!f.attack&&!f.mobility&&!f.stun&&!f.dizzy&&!f.y&&tick>=f.nextAttackAt){
+ if(tap&&!f.cast&&!f.grabAge&&!f.attack&&!f.mobility&&!f.stun&&!f.dizzy&&!f.y&&tick>=f.nextAttackAt){
   f.grabAge=1;f.move=0;f.vx=0;f.block=false;f.parry=0;f.crouch=false;f.pendingAttack=null;f.rollQueued=-1;
  }
  if(!f.grabAge)return null;
@@ -141,7 +169,7 @@ function grabInput(f,target,keys,pressed,tick){
  if(f.grabAge===5&&distance>0&&distance<=94&&!target.y&&!target.mobility){
   const dir=horizontal(pressed)||horizontal(keys)||f.face;
   for(const fighter of [f,target]){
-   fighter.push=0;fighter.grabAge=0;fighter.attack=null;fighter.pendingAttack=null;fighter.combo=0;
+   fighter.cast=null;fighter.downUntil=-1;fighter.push=0;fighter.grabAge=0;fighter.attack=null;fighter.pendingAttack=null;fighter.combo=0;
    fighter.block=false;fighter.parry=0;fighter.vx=0;fighter.move=0;fighter.crouch=false;
    fighter.grabPose=null;fighter.dizzy=0;fighter.stun=0;fighter.rollQueued=-1;
   }
@@ -257,9 +285,20 @@ export function advance(g, keys, random=Math.random, presses=null){
   }
  }
  if(!p.grabAge&&p!==thrown)act(p,q,keys,g.ticks,true,presses);
+ if(!g.grapple&&!q.cast&&!q.attack&&!q.mobility&&!q.stun&&!q.dizzy&&!q.y&&gap>310&&g.ticks>=q.aiReadyAt&&g.ticks%180===0&&random()<.18){
+  startCast(q,p.x>q.x?1:-1,g.ticks);g.aiReadyAt=g.ticks+150;
+ }
  if(!q.grabAge&&q!==thrown)act(q,p,ai,g.ticks,false);
  for(const [f,opponent] of [[p,q],[q,p]]){
    if(f===thrown)continue;
+   if(f.cast){
+    const cast=f.cast,spell=spells[f.id];cast.age++;f.face=cast.dir;
+    if(cast.age===spell.windup){
+     g.shots.push({player:f===p,id:f.id,dir:cast.dir,x:f.x+cast.dir*54,y:spell.height,age:0});
+     g.events.push(['moonShot','shadowShot','fireShot'][f.id]);
+    }
+    if(cast.age>=spell.windup+spell.recovery)f.cast=null;
+   }
    if(f.mobilityLock)f.mobilityLock--;
    if(f.mobility){
      const action=f.mobility;
@@ -310,10 +349,11 @@ export function advance(g, keys, random=Math.random, presses=null){
    }
  }
  if(p.mobility?.kind!=='roll' && q.mobility?.kind!=='roll' && Math.abs(p.x-q.x)<65 && Math.abs(p.y-q.y)<108){const mid=clamp((p.x+q.x)/2,91,869);const sign=p.x<=q.x?1:-1;p.x=mid-32.5*sign;q.x=mid+32.5*sign;}
- if(!p.grabAge&&!p.y&&!p.attack&&!p.mobility)p.face=p.x<q.x?1:-1;
- if(!q.grabAge&&!q.y&&!q.attack&&!q.mobility)q.face=q.x<p.x?1:-1;
+ if(!p.cast&&!p.grabAge&&!p.y&&!p.attack&&!p.mobility)p.face=p.x<q.x?1:-1;
+ if(!q.cast&&!q.grabAge&&!q.y&&!q.attack&&!q.mobility)q.face=q.x<p.x?1:-1;
  if(g.flash && --g.flash.life<=0)g.flash=null;
  const hits=[];
+ advanceShots(g,hits);
  for(const [f,t] of [[p,q],[q,p]]){
    if(!f.attack)continue;
    const kick=f.attack==='kick';
@@ -337,15 +377,16 @@ export function advance(g, keys, random=Math.random, presses=null){
    f.parried++;
    f.dizzy=f.parried===3?180:60;
    if(f.parried===3)f.parried=0;
-   f.attack=null;f.pendingAttack=null;f.move=0;
+   f.cast=null;f.attack=null;f.pendingAttack=null;f.move=0;
    t.parry=0;
    g.events.push(f.dizzy===180?'dizzy':'parry');
    g.flash={x:t.x,y:t.y,life:22,color:'#9effea',parry:true,low:t.crouch};
  }
- for(const {f,t,kick,parry} of hits){
-   if(parry||f.dizzy)continue;
+ for(const {f,t,kick,parry,shot} of hits){
+   if(parry||(!shot&&f.dizzy))continue;
    f.parried=0;
-   let damage=roster[f.id].power+(kick?3:0);
+   const dir=shot?shot.dir:f.face;
+   let damage=shot?spells[f.id].damage:roster[f.id].power+(kick?3:0);
    if(t===thrown&&g.grapple){
     const grab=g.grapple;
     // Pay the throw damage once if a follow-up interrupts the landing.
@@ -365,15 +406,15 @@ export function advance(g, keys, random=Math.random, presses=null){
     }
    }
    t.hp=Math.max(0,t.hp-(t.block?Math.ceil(damage*.23):damage));
-   if(t.block)t.x=clamp(t.x+f.face*7,58,902);
+   if(t.block)t.x=clamp(t.x+dir*7,58,902);
    else{
-    t.push=f.face*(kick?15:9);
-    if(t.x+f.face*(kick?12:7)<=58||t.x+f.face*(kick?12:7)>=902){
-     strikeWall(g,f,t,f.face);t.push=0;
+    t.push=dir*(shot?spells[f.id].push:kick?15:9);
+    if(t.x+dir*(kick?12:7)<=58||t.x+dir*(kick?12:7)>=902){
+     strikeWall(g,f,t,dir);t.push=0;
     }
-    t.x=clamp(t.x+f.face*(kick?12:7),58,902);
+    t.x=clamp(t.x+dir*(kick?12:7),58,902);
    }
-   if(!t.block){t.grabAge=0;t.grabPose=null;t.stun=f===q?10:15;t.attack=null;t.pendingAttack=null;t.mobility=null;}
+   if(!t.block){t.cast=null;t.downUntil=-1;t.grabAge=0;t.grabPose=null;t.stun=f===q?10:15;t.attack=null;t.pendingAttack=null;t.mobility=null;}
    g.events.push(t.block?'block':kick?'kick':'punch');
    g.flash={x:t.x-30*f.face,y:t.y,life:17,color:roster[f.id].color,block:t.block,low:t.crouch||f.aim==='low'};
  }
