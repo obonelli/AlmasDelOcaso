@@ -158,20 +158,18 @@ function contender(id,side,confirmed){
   h('div',{key:name+'-'+confirmed,className:'contender-art'+(confirmed?' confirmed':' casual')},
     confirmed?h('img',{src:menuPreviews[id].menuReady.src,alt:''}):
      menuIdle.map((pose,i)=>h('img',{key:pose,className:'menu-frame frame-'+i,src:menuPreviews[id][pose].src,alt:''}))),
-  h('figcaption',null,h('span',null,side==='left'?'JUGADOR':'RIVAL CPU'),h('strong',null,f.name),h('small',null,f.title)));
+  h('figcaption',null,h('strong',null,f.name),h('small',null,f.title)));
 }
-function Roster({pick,rival,confirmed,rivalConfirmed,onMove,onChoose,onRival,onLaunch}){
+function Roster({pick,rival,confirmed,rivalConfirmed,onMove,onChoose,onLaunch}){
+ const cursor=confirmed?rival:pick;
  return h('div',{className:'versus-select'},
   contender(pick,'left',confirmed),contender(rival,'right',rivalConfirmed),
-  h('div',{className:'draft'},
-   h('div',{className:'roster-grid','aria-label':'Combatientes'},roster.map((f,i)=>
-    h('button',{key:f.name,className:'roster-tile',style:{'--fighter':f.color},'aria-pressed':pick===i,'aria-label':f.name,
-     onPointerEnter:e=>{if(e.pointerType==='mouse')onMove(i);},onClick:()=>onChoose(i)},
-     h('img',{className:'roster-portrait',src:menuPreviews[i].selectFace.src,alt:''})))),
-   h('div',{className:'rival-picker'},h('span',null,'Rival CPU'),h('div',null,roster.map((f,i)=>i===pick?null:
-    h('button',{key:f.name,className:'rival-option','aria-pressed':rival===i,onClick:()=>onRival(i)},f.name)))),
-   h('button',{className:'primary match-button',onClick:onLaunch},'Iniciar duelo'),
-   h('p',{className:'menu-keys'},'← → Combatiente · ↑ ↓ Rival · Enter Iniciar')));
+  h('div',{className:'draft'},h('div',{className:'roster-grid',role:'group','aria-label':confirmed?'Selecciona al oponente':'Selecciona a tu personaje'},roster.map((f,i)=>
+   h('button',{key:f.name,className:'roster-tile',style:{'--fighter':f.color},disabled:confirmed&&i===pick,
+    'aria-pressed':i===cursor,'aria-label':f.name,'data-side':confirmed?'cpu':'player',
+    onPointerEnter:e=>{if(e.pointerType==='mouse')onMove(i);},onClick:()=>onChoose(i)},
+    h('img',{className:'roster-portrait',src:menuPreviews[i].selectFace.src,alt:''}))))),
+  h('button',{className:'primary match-button',disabled:!rivalConfirmed,onClick:onLaunch},'FIGHT!'));
 }
 function App(){
  const [pick,setPick]=useState(0),[rival,setRival]=useState(1),[match,setMatch]=useState(null),[hud,setHud]=useState(null),[intro,setIntro]=useState(0),[muted,setMuted]=useState(false);
@@ -230,36 +228,42 @@ function App(){
   setConfirmed(false);setRivalConfirmed(false);setHud(null);setMatch(null);
  }
  function select(i,confirm=false){
+  if(confirmed&&(i===pick||rivalConfirmed&&!confirm))return;
   unlock();playMenu();
-  if(confirm)sound('menuConfirm');else if(i!==pick)sound('menuMove');
-  if(confirm)setConfirmed(true);
-  else if(i!==pick)setConfirmed(false);
-  if(i===pick)return;
-  setPick(i);
-  if(i===rival){setRival(pick);setRivalConfirmed(false);}
- }
- function chooseRival(i,confirm=true){
-  unlock();playMenu();
-  if(confirm)sound('menuConfirm');else if(i!==rival)sound('menuMove');
-  setRival(i);setRivalConfirmed(confirm);
+  if(confirm)sound('menuConfirm');else if(i!==(confirmed?rival:pick))sound('menuMove');
+  if(confirmed){
+   setRival(i);if(confirm)setRivalConfirmed(true);
+  }else{
+   setPick(i);
+   if(confirm){
+    if(i===rival)setRival((i+1)%roster.length);
+    setConfirmed(true);
+   }
+  }
  }
  useEffect(()=>{
   if(match)return;
   function menuKey(e){
-   if(e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
-   if(e.target instanceof HTMLInputElement)return;
+   if(e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.target instanceof HTMLInputElement)return;
    const key=e.key;
-   if(key==='ArrowLeft'||key==='ArrowRight'){
-    e.preventDefault();select((pick+roster.length+(key==='ArrowLeft'?-1:1))%roster.length);
-   }else if(key==='ArrowUp'||key==='ArrowDown'){
-    e.preventDefault();chooseRival(roster.findIndex((_,i)=>i!==pick&&i!==rival),false);
-   }else if(key==='Enter'&&!(e.target instanceof HTMLButtonElement)){
-    e.preventDefault();duel();
+   const current=confirmed?rival:pick;
+   if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key)){
+    e.preventDefault();
+    if(rivalConfirmed)return;
+    const step=key==='ArrowLeft'||key==='ArrowUp'?-1:1;
+    let next=(current+roster.length+step)%roster.length;
+    if(confirmed&&next===pick)next=(next+roster.length+step)%roster.length;
+    select(next);
+   }else if(key==='Escape'){
+    if(rivalConfirmed)setRivalConfirmed(false);else setConfirmed(false);
+   }else if(key==='Enter'&&!e.target.closest?.('.audio-toggle')){
+    e.preventDefault();
+    if(rivalConfirmed)duel();else select(current,true);
    }
   }
   addEventListener('keydown',menuKey);
   return()=>removeEventListener('keydown',menuKey);
- },[match,pick,rival]);
+ },[match,pick,rival,confirmed,rivalConfirmed]);
  useEffect(()=>{
   if(!match)return;
   const keys=input.current,ctx=canvas.current.getContext('2d');
@@ -322,7 +326,7 @@ function App(){
         intro>=roundCue?h('div',{className:'round-call'},intro<fightCue?'ROUND 1':'¡PELEEN!'):
            intro>=120?h('div',{className:'banter '+(intro>=rivalCue?'rival':'')},h('strong',null,roster[intro>=rivalCue?match.q.id:match.p.id].name),fighterLines[intro>=rivalCue?match.q.id:match.p.id]):null),
       snapshot.result&&h('div',{className:'result'},h('h2',null,snapshot.result),h('button',{className:'primary',onClick:duel},'Revancha'),h('button',{className:'plain',onClick:rosterBack},'Elegir combatiente'))):
-    h(Roster,{pick,rival,confirmed,rivalConfirmed,onMove:select,onChoose:i=>select(i,true),onRival:chooseRival,onLaunch:duel})),
+    h(Roster,{pick,rival,confirmed,rivalConfirmed,onMove:select,onChoose:i=>select(i,true),onLaunch:duel})),
   match&&h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑ / ␣','Saltar','arrowup'],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['L','Bloquear','l']].map(([key,label,code])=>
    h('button',{type:'button',key:code,disabled:!match||!!snapshot.result, className:'control',onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);input.current.press(code);},onPointerUp:()=>input.current.release(code),onPointerCancel:()=>input.current.release(code),onLostPointerCapture:()=>input.current.release(code)},h('kbd',null,key),label))),
   match&&h('p',{className:'hint'},'Doble toque ←/→ o A/D para dash. Dirección + J + K para rodar. Mantén W + A/D para encadenar saltos.'));

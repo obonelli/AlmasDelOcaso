@@ -7,7 +7,7 @@ export const controls=['a','d','s','arrowdown','arrowleft','arrowright','arrowup
 export const mobilityTiming={dash:12,roll:20};
 const dashTapWindow=18, chordWindow=7, rollBuffer=14;
 const jumpImpulse=21.5, gravity=1.16;
-export const attackTiming = {light: {active:9, duration:33}, kick: {active:14, duration:44}};
+export const attackTiming = {light: {active:3, duration:16}, kick: {active:5, duration:22}};
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 export function createInputBuffer(){
  const held=new Set(),presses=new Set();
@@ -23,7 +23,7 @@ export function start(player,rival){
  return {p:fighter(player,275,1),q:fighter(rival,685,-1),ticks:0,aiReadyAt:120,flash:null,result:null,over:0,events:[]};
 }
 function strike(f,type){
- if(f.attack || f.stun || f.block || f.dizzy || f.mobility)return;
+ if((f.attack && f.age<attackTiming[f.attack].active) || f.stun || f.block || f.dizzy || f.mobility)return;
  f.attack=type;
  f.age=0;
  f.aim=f.down?(f.y || f.vy>0?'dive':'low'):'normal';
@@ -47,7 +47,12 @@ function horizontal(keys){
 }
 function act(f,opponent,keys,tick,canRoll=true,presses=null){
  const guard=keys.has('l'), down=keys.has('s')||keys.has('arrowdown');
- const ready=!f.attack&&!f.stun&&!f.dizzy&&!f.mobility;
+ const jump=keys.has(' ')||keys.has('arrowup')||keys.has('w');
+ const jumpPressed=presses?(presses.has(' ')||presses.has('arrowup')||presses.has('w')):jump&&!f.jumpHeld;
+ if(canRoll&&f.attack&&!f.y&&(jumpPressed||guard)){
+   f.attack=null;f.pendingAttack=null;
+ }
+ const ready=(!f.attack||f.age>=attackTiming[f.attack].active)&&!f.stun&&!f.dizzy&&!f.mobility;
  const tapped=(key,repeated)=>presses?presses.has(key):keys.has(key)&&!repeated;
  const guardTap=tapped('l',f.guardHeld);
  f.block=(guard||guardTap)&&ready&&!f.y;
@@ -59,8 +64,7 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
  const direction=horizontal(keys);
  const tapDirection=presses?horizontal(presses):(direction!==f.directionHeld?direction:0);
  f.directionHeld=direction;f.move=tapDirection||direction;
- const jump=keys.has(' ')||keys.has('arrowup')||keys.has('w');
- const freshJump=presses?[' ','arrowup','w'].some(key=>presses.has(key)):jump&&!f.jumpHeld;
+
  const punchTap=tapped('j',f.punchHeld),kickTap=tapped('k',f.kickHeld);
  f.jumpHeld=jump;f.punchHeld=keys.has('j');f.kickHeld=keys.has('k');
  if(canRoll){
@@ -78,7 +82,7 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
    const startup=f.attack&&f.age<attackTiming[f.attack].active-1;
    const canCancelDash=f.mobility?.kind==='dash';
    if(f.rollQueued>=tick&&!f.y&&!f.stun&&!f.dizzy&&!f.mobilityLock&&
-    (!f.attack||startup)&&(!f.mobility||canCancelDash)){
+    (ready||startup)&&(!f.mobility||canCancelDash)){
      beginMobility(f,'roll',f.rollDirection||direction||(opponent.x>=f.x?1:-1),opponent);return;
    }
  }
@@ -92,19 +96,20 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
  }
  // A held W with a direction repeats on landing; a solo jump stays edge-triggered.
  const repeatingJump=keys.has('w')&&direction!==0&&f.landing<=3;
- if((freshJump||repeatingJump)&&ready&&!f.block&&!f.y&&!f.crouch){
-   f.vy=jumpImpulse;f.landing=0;
+ if((jumpPressed||repeatingJump)&&ready&&!f.block&&!f.y&&!f.crouch){
+   f.attack=null;f.vy=jumpImpulse;f.landing=0;
  }
  if(f.attack&&f.y&&down&&f.age<attackTiming[f.attack].active)f.aim='dive';
  const attack=kickTap?'kick':punchTap?'light':null;
  if(f.rollQueued>=tick)return;
+ if(ready&&f.attack&&(f.block||f.move||(down&&f.aim==='normal'))&&canRoll)f.attack=null;
  if(attack){
-   if(ready&&!f.block)strike(f,attack);
-   else if(canRoll&&f.attack&&attackTiming[f.attack].duration-f.age<=7)
+   if(ready&&!f.block){f.pendingAttack=null;strike(f,attack);}
+   else if(canRoll&&f.attack&&attackTiming[f.attack].active-f.age<=7)
      f.pendingAttack={type:attack,until:tick+8,down};
  }
  if(f.pendingAttack&&tick>f.pendingAttack.until)f.pendingAttack=null;
- if(f.pendingAttack&&ready&&!f.attack&&!f.block){
+ if(f.pendingAttack&&ready&&!f.block){
    const pending=f.pendingAttack;f.pendingAttack=null;
    f.down=down||pending.down;strike(f,pending.type);f.down=down;
  }
@@ -159,7 +164,7 @@ export function advance(g, keys, random=Math.random, presses=null){
      }
    }else{
      const grounded=!f.y&&!f.vy;
-     const target=f.move*roster[f.id].speed*(f===q?.65:1)*(f.block?.25:f.attack?.28:grounded?1:1.34);
+     const target=f.move*roster[f.id].speed*(f===q?.65:1)*(f.block?.25:f.attack?.88:grounded?1:1.34);
      if(f.dizzy||f.crouch||f.stun)f.vx=0;
      else{
        f.vx+=(target-f.vx)*(grounded?.72:.54);

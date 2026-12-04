@@ -52,7 +52,7 @@ for(const [button,type,active] of [['j','light',attackTiming.light.active],['k',
  for(let i=1;i<active;i++)advance(low,keys('arrowdown'),cpu);
  assert(low.q.hp<100);
  const dive=match();
- dive.p.y=150;dive.p.vy=0;
+ dive.p.y=100;dive.p.vy=0;
  advance(dive,keys(button),cpu);
  assert.equal(dive.p.aim,'normal');
  advance(dive,keys('arrowdown'),cpu);
@@ -76,7 +76,7 @@ assert.equal(pace.p.attack,'light');
 assert.equal(pace.p.age,1);
 for(let i=0;i<8;i++)advance(pace,keys(),cpu);
 advance(pace,keys('k'),cpu);
-assert.equal(pace.p.attack,'light');
+assert.equal(pace.p.attack,'kick');
 for(let i=0;i<attackTiming.light.duration+20;i++)advance(pace,keys('k'),cpu);
 assert.equal(pace.p.attack,null);
 advance(pace,keys(),cpu);
@@ -173,7 +173,7 @@ assert.equal(fast.p.attack,null);
 const buffered=match();buffered.q.x=850;
 buffered.p.attack='kick';buffered.p.age=attackTiming.kick.duration-9;
 input.clear();input.press('j');input.press('k');frame(buffered);
-assert.equal(buffered.p.mobility,null);
+assert.equal(buffered.p.mobility?.kind,'roll');
 input.release('j');input.release('k');
 for(let i=0;i<12;i++)frame(buffered);
 assert.equal(buffered.p.mobility?.kind,'roll','a late recovery roll fires at the next legal frame');
@@ -247,3 +247,16 @@ const turn=shortInput.sample();
 advance(tappedTurn,turn.held,cpu,turn.pressed);
 assert.equal(tappedTurn.p.mobility?.dir,-1);
 console.log('Directional repeat jumps and rolls passed with both key layouts and buffered presses.');
+
+for(const button of ['j','k']){
+ for(const action of ['w','l','d']){
+  const g=match();
+  advance(g,keys(button),cpu);
+  const before=g.p.x;
+  advance(g,keys(action),cpu);
+  if(action==='w')assert(g.p.y>0);
+  if(action==='l')assert(g.p.block);
+  if(action==='d')assert(g.p.x>before);
+ }
+}
+console.log('Movement, jump and guard respond directly after either attack.');
