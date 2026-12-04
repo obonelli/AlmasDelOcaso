@@ -18,7 +18,7 @@ Juego arcade de peleas 2D. Es un sitio estático de HTML, CSS y JavaScript. La i
 - J + K para rodar. Hacia el rival, la rodada atraviesa su posición y termina del otro lado, incluso junto al borde. Si mantienes la dirección contraria, la rodada se aleja.
 - ↓ o S + J/K para atacar bajo o en picada. L para bloquear o hacer parry al pulsarlo justo antes del golpe.
 
-En el selector, usa ←/→ para recorrer combatientes y ↑/↓ para mover la selección del rival. Puedes cargar un archivo de audio personal con **Cargar música**. Se reproduce en bucle en el menú y se pausa al comenzar el combate.
+En el selector, usa ←/→ para recorrer combatientes y ↑/↓ para mover la selección del rival. La pista del menú se lee de `public/assets/menu.mp3`. Se reproduce en bucle en el menú y se pausa al comenzar el combate. Si el navegador bloquea la reproducción automática, se activa al interactuar con el menú.
 
 Para jugar en local, ejecuta `python -m http.server 8000 --directory public` y abre `http://localhost:8000`. Para probar el motor, ejecuta `node tests/engine.test.mjs`.
 
