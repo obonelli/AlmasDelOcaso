@@ -13,7 +13,7 @@ Juego arcade de peleas 2D. Es un sitio estático de HTML, CSS y JavaScript. La i
 
 ## Movimiento
 
-- A/D o ←/→ para caminar. Pulsa dos veces la misma dirección para hacer dash.
+- A/D o ←/→ para caminar. Pulsa dos veces la misma dirección para hacer dash. Mantén la dirección hacia el rival durante 2,5 segundos de marcha continua para correr.
 - W o ↑ para saltar. Mantén W con A/D o una flecha lateral para volver a saltar al aterrizar.
 - Espacio para rodar. Hacia el rival, la rodada atraviesa su posición y termina del otro lado, incluso junto al borde. Si mantienes la dirección contraria, la rodada se aleja.
 - U/I para puño medio y fuerte. J/K para patada media y fuerte. Mantén ↓ o S para atacar bajo o en picada. L bloquea; ↓ + L bloquea agachado. L justo antes del golpe activa el parry.

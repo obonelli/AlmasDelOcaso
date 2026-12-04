@@ -1,12 +1,12 @@
 export const roster = [
- {name:'Itza', title:'Guardiana lunar', color:'#c6a4ff', speed:4.7, reach:116, power:6},
- {name:'David', title:'Sombra nocturna', color:'#77d9ff', speed:5.5, reach:98, power:5},
- {name:'María', title:'Llama del alba', color:'#ff987d', speed:4.3, reach:132, power:7}
+ {name:'Itza', title:'Guardiana lunar', color:'#c6a4ff', speed:4.95, reach:116, power:6},
+ {name:'David', title:'Sombra nocturna', color:'#77d9ff', speed:5.8, reach:98, power:5},
+ {name:'María', title:'Llama del alba', color:'#ff987d', speed:4.55, reach:132, power:7}
 ];
 export const controls=['a','d','s','arrowdown','arrowleft','arrowright','arrowup','w','u','i','o','j','k','l',' ','enter']
 export const mobilityTiming={dash:12,roll:20};
 const dashTapWindow=18, rollBuffer=14;
-const jumpImpulse=21.5, gravity=1.16;
+const jumpImpulse=27.6, gravity=1.8;
 export const attackTiming={
  light:{active:3,duration:18,bonus:0,kick:false},
  punchMedium:{active:5,duration:21,bonus:2,kick:false},
@@ -15,6 +15,7 @@ export const attackTiming={
  kickMedium:{active:7,duration:28,bonus:5,kick:true},
  kickHeavy:{active:10,duration:35,bonus:8,kick:true}
 };
+const runChargeTicks=150;
 const attackBufferTicks=7;
 const attackButtons=[['k','kickHeavy'],['j','kickMedium'],['i','punchHeavy'],['u','punchMedium']];
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
@@ -28,7 +29,7 @@ export function createInputBuffer(){
  };
 }
 export function start(player,rival){
- const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,heldStrikes:new Set(),guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},cast:null,castReadyAt:0,downUntil:-1,shotUntil:-1,shotDir:0,sideTick:-100,punchTick:-100,grabHeld:false,push:0,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
+ const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,forwardTicks:0,runDir:0,running:false,jumpHeld:false,heldStrikes:new Set(),guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},cast:null,castReadyAt:0,downUntil:-1,shotUntil:-1,shotDir:0,sideTick:-100,punchTick:-100,grabHeld:false,push:0,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
  return {p:fighter(player,275,1),q:fighter(rival,685,-1),round:1,wins:[0,0],roundResult:null,ticks:0,aiReadyAt:120,shots:[],grapple:null,wallImpact:null,flash:null,result:null,over:0,events:[]};
 }
 function strike(f,type){
@@ -207,7 +208,7 @@ function grabInput(f,target,keys,pressed,tick){
  if(f.grabAge===5&&distance>0&&distance<=94&&!target.y&&!target.mobility){
   const dir=horizontal(pressed)||horizontal(keys)||f.face;
   for(const fighter of [f,target]){
-   fighter.cast=null;fighter.downUntil=-1;fighter.shotUntil=-1;fighter.push=0;fighter.grabAge=0;fighter.attack=null;fighter.pendingAttack=null;fighter.combo=0;
+   fighter.cast=null;fighter.downUntil=-1;fighter.shotUntil=-1;fighter.running=false;fighter.forwardTicks=0;fighter.push=0;fighter.grabAge=0;fighter.attack=null;fighter.pendingAttack=null;fighter.combo=0;
    fighter.block=false;fighter.parry=0;fighter.vx=0;fighter.move=0;fighter.crouch=false;
    fighter.grabPose=null;fighter.dizzy=0;fighter.stun=0;fighter.rollQueued=-1;
   }
@@ -218,9 +219,9 @@ function grabInput(f,target,keys,pressed,tick){
  return null;
 }
 const throwStyles=[
- {hold:22,flight:33,lift:124,arc:136,range:278,step:4}, // Itza lifts the target before the crescent toss.
- {hold:16,flight:24,lift:88,arc:90,range:326,step:28},  // David pivots underneath the target.
- {hold:14,flight:20,lift:34,arc:50,range:380,step:55}   // María drives through with her shoulder.
+ {hold:22,flight:33,lift:124,arc:136,range:344,step:4}, // Itza lifts the target before the crescent toss.
+ {hold:16,flight:24,lift:88,arc:90,range:404,step:28},  // David pivots underneath the target.
+ {hold:14,flight:20,lift:34,arc:50,range:470,step:55}   // María drives through with her shoulder.
 ];
 function wallHit(g,dir,height){
  g.wallImpact={dir,height,tick:g.ticks};
@@ -330,6 +331,12 @@ export function advance(g, keys, random=Math.random, presses=null){
  if(!q.grabAge&&q!==thrown)act(q,p,ai,g.ticks,false);
  for(const [f,opponent] of [[p,q],[q,p]]){
    if(f===thrown)continue;
+   const direction=horizontal(f===p?keys:ai);
+   const forward=direction!==0&&direction===Math.sign(opponent.x-f.x);
+   const freeToRun=forward&&!f.y&&!f.vy&&!f.attack&&!f.block&&!f.crouch&&!f.mobility&&!f.stun&&!f.dizzy&&!f.grabAge&&!f.cast;
+   f.forwardTicks=freeToRun?Math.min(runChargeTicks,(f.runDir===direction?f.forwardTicks:0)+1):0;
+   f.runDir=direction;
+   f.running=f.forwardTicks===runChargeTicks;
    if(f.cast){
     const cast=f.cast,spell=spells[f.id];cast.age++;f.face=cast.dir;
     if(cast.age===spell.windup){
@@ -342,7 +349,7 @@ export function advance(g, keys, random=Math.random, presses=null){
    if(f.mobility){
      const action=f.mobility;
      if(action.age===0)g.events.push(action.kind);
-     const speed=action.kind==='roll'?(action.age<2?7:action.age<action.duration-4?14:6):Math.max(4,14-action.age*.76);
+     const speed=action.kind==='roll'?(action.age<2?7:action.age<action.duration-4?14:6):Math.max(5,18.5-action.age*.95);
      if(action.cross){
        const destination=clamp(opponent.x+action.dir*65,58,902);
        const remaining=action.duration-action.age;
@@ -357,7 +364,7 @@ export function advance(g, keys, random=Math.random, presses=null){
      }
    }else{
      const grounded=!f.y&&!f.vy;
-     const target=f.move*roster[f.id].speed*(f===q?.65:1)*(f.attack?.88:grounded?1:1.34);
+     const target=f.move*roster[f.id].speed*(f===q?.65:1)*(f.attack?.88:!grounded?1.85:f.running?1.72:1);
      if(planted(f)||f.dizzy||f.crouch||f.stun)f.vx=0;
      else{
        f.vx+=(target-f.vx)*(grounded?.72:.54);
@@ -404,7 +411,7 @@ export function advance(g, keys, random=Math.random, presses=null){
    const timing=attackTiming[f.attack];
    f.age++;
    if(!f.connected&&f.age>=timing.active&&f.age<timing.active+5){
-     if(canHit(f,t)){f.connected=true;hits.push({f,t,kick,bonus:timing.bonus,parry:t.block&&t.parry>0});}
+     if(canHit(f,t)){f.connected=true;hits.push({f,t,kick,heavy:f.attack.endsWith('Heavy'),bonus:timing.bonus,parry:t.block&&t.parry>0});}
      else if(f.age===timing.active){
       const [reach,height]=contactPoint(f);
       const edgeDistance=f.face===1?960-f.x:f.x;
@@ -426,10 +433,10 @@ export function advance(g, keys, random=Math.random, presses=null){
    g.events.push(f.dizzy===180?'dizzy':'parry');
    g.flash={x:t.x,y:t.y,life:22,color:'#9effea',parry:true,low:t.crouch};
  }
- for(const {f,t,kick,bonus,parry,shot} of hits){
+ for(const {f,t,kick,heavy,bonus,parry,shot} of hits){
    if(parry||(!shot&&f.dizzy))continue;
    f.parried=0;
-   const dir=shot?shot.dir:f.face;
+   const dir=shot?shot.dir:Math.sign(t.x-f.x)||f.face;
    let damage=shot?spells[f.id].damage:roster[f.id].power+bonus;
    if(t===thrown&&g.grapple){
     const grab=g.grapple;
@@ -452,11 +459,12 @@ export function advance(g, keys, random=Math.random, presses=null){
    t.hp=Math.max(0,t.hp-(t.block?Math.ceil(damage*.23):damage));
    if(t.block)t.x=clamp(t.x+dir*7,58,902);
    else{
-    t.push=dir*(shot?spells[f.id].push:kick?15:9);
-    if(t.x+dir*(kick?12:7)<=58||t.x+dir*(kick?12:7)>=902){
+    const recoil=(kick?12:7)+(heavy?5:0);
+    t.push=dir*(shot?spells[f.id].push:(kick?15:9)+(heavy?3:0));
+    if(t.x+dir*recoil<=58||t.x+dir*recoil>=902){
      strikeWall(g,f,t,dir);t.push=0;
     }
-    t.x=clamp(t.x+dir*(kick?12:7),58,902);
+    t.x=clamp(t.x+dir*recoil,58,902);
    }
    if(!t.block){t.cast=null;t.downUntil=-1;t.shotUntil=-1;t.grabAge=0;t.grabPose=null;t.stun=f===q?10:15;t.attack=null;t.pendingAttack=null;t.mobility=null;}
    g.events.push(t.block?'block':kick?'kick':'punch');

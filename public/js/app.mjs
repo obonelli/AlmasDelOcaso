@@ -19,9 +19,10 @@ function framesForMenu(name){
 }
 const portraits=paths.map(src=>loadArt(src));
 const frames=(prefix,count)=>Array.from({length:count},(_,i)=>prefix+i);
+const runSequence=frames('run',12).flatMap((pose,i)=>[pose,'runBetween'+i]);
 const rollSequence=['roll0','rollFlow0','rollFlow1','rollFlow2','rollFlow3','roll2'];
 const poses=['crouchInhale','lowGuardInhale','blockInhale','guard','windup','hurt','jump','land','block','intro','lowPunch','lowKick','divePunch','diveKick','dizzy0','dizzy1','crouch','lowGuard',
- ...frames('walkFlow',8),...frames('airFlow',4),...['punchMedium','punchHeavy','kickMedium','kickHeavy','airPunchHeavy','airKickHeavy','lowPunchHeavy','lowKickHeavy'].flatMap(name=>frames(name,4)),...frames('punchFlow',4),...frames('kickFlow',4),...rollSequence,
+ ...frames('walkFlow',8),...runSequence,...frames('airFlow',4),...['punchMedium','punchHeavy','kickMedium','kickHeavy','airPunchHeavy','airKickHeavy','lowPunchHeavy','lowKickHeavy'].flatMap(name=>frames(name,4)),...frames('punchFlow',4),...frames('kickFlow',4),...rollSequence,
  ...frames('signature',5),'grabReach','thrown','knockdown',...frames('dashForward',3),...frames('dashBack',3)];
 const sprites=names.map(n=>Object.fromEntries(poses.map(p=>[p,loadArt(fighterArt(n,p),'low')])));
 const combatFrames=names.map(n=>frames('combat0_',8).map(pose=>loadArt(fighterArt(n,pose),'low')));
@@ -164,7 +165,7 @@ function draw(ctx,g,intro=introLength){
   const active=attackTiming[f.attack]?.active??0;
   const extension=f.attack?Math.min(1,f.age/active):0;
   const recovery=f.attack?Math.max(0,(f.age-active)/(attackTiming[f.attack].duration-active)):0;
-  const idlePose=f.y?airbornePose(f):f.landing?'land':f.crouch?'crouch':f.walk?'walkFlow'+Math.floor(f.walk/3.8)%8:'guard';
+  const idlePose=f.y?airbornePose(f):f.landing?'land':f.crouch?'crouch':f.running?runSequence[Math.floor(f.walk/2)%runSequence.length]:f.walk?'walkFlow'+Math.floor(f.walk/3.8)%8:'guard';
   let pose=!f.hp?'hurt':f.dizzy?'dizzy'+Math.floor(f.dizzy/7)%2:f.stun?'hurt':f.block?(f.crouch?'lowGuard':'block'):f.attack?attackSprite(f):idlePose;
   let visualFace=f.face;
   if(f.mobility){
@@ -265,9 +266,9 @@ function contender(id,side,confirmed){
   h(MenuPortrait,{id,side,confirmed}),
   h('figcaption',null,h('strong',null,f.name),h('small',null,f.title)));
 }
-const gameVersion='1.0.1';
+const gameVersion='1.1.0';
 const techniqueRows=[
- ['A / D · ← / →','Caminar'],['W / ↑','Saltar'],['S / ↓','Agacharse'],
+ ['A / D · ← / →','Caminar'],['Adelante · 2,5 s','Correr hacia el rival'],['W / ↑','Saltar'],['S / ↓','Agacharse'],
  ['U / I','Puño medio / fuerte'],['J / K','Patada media / fuerte'],
  ['L','Guardia'],['S + L','Guardia baja'],['L al impacto','Parry'],
  ['O + ← / →','Agarrar de cerca y lanzar'],

@@ -161,7 +161,7 @@ input.press('w');input.release('w');frame(sampled);
 assert(sampled.p.y>0,'a key tap between animation frames still jumps');
 let time=1,height=sampled.p.y;
 while(sampled.p.y>0&&time<50){frame(sampled);time++;height=Math.max(height,sampled.p.y);}
-assert(time<42&&height>190&&height<225);
+assert(time<=33&&height>224&&height<235);
 const fast=match();fast.q.x=850;
 input.clear();input.press('u');input.release('u');frame(fast);
 assert.equal(fast.p.attack,'punchMedium');
@@ -495,3 +495,37 @@ for(const [first,second,attack,next] of [
  assert.equal(g.p.age,1);
 }
 console.log('Four buffered punch/kick transitions start on the first available tick.');
+
+for(let id=0;id<3;id++)for(const dir of [-1,1]){
+ const side=dir>0?'d':'a',back=dir>0?'a':'d';
+ const g=start(id,(id+1)%3);
+ g.p.x=dir>0?60:900;g.q.x=dir>0?900:60;g.aiReadyAt=2000;
+ for(let i=0;i<149;i++)advance(g,keys(side),cpu);
+ assert.equal(g.p.running,false);
+ const walkSpeed=Math.abs(g.p.vx);
+ advance(g,keys(side),cpu);assert.equal(g.p.running,true);
+ assert(Math.abs(g.p.vx)>walkSpeed*1.4);
+ advance(g,keys(),cpu);assert.equal(g.p.forwardTicks,0);
+ advance(g,keys(back),cpu);assert.equal(g.p.running,false);
+
+ const distances=[];
+ for(const button of ['u','i','j','k']){
+  const h=start(id,(id+1)%3);
+  h.p.x=480-dir*65;h.q.x=480;h.p.face=dir;
+  const before=h.q.x;
+  advance(h,keys(button),cpu);
+  while(!h.events.includes('punch')&&!h.events.includes('kick')&&h.ticks<20)advance(h,keys(),cpu);
+  assert(h.q.hp<100);
+  for(let t=0;t<9;t++)advance(h,keys(),cpu);
+  distances.push((h.q.x-before)*dir);
+ }
+ assert(distances[1]>distances[0]+8&&distances[3]>distances[2]+8);
+
+ const h=start(id,(id+1)%3);
+ h.p.x=dir>0?140:820;h.q.x=h.p.x+dir*78;h.p.face=dir;
+ advance(h,keys('o'),cpu);
+ for(let t=0;t<85&&h.q.hp===100;t++)advance(h,keys(),cpu);
+ assert.equal(h.q.hp,91);
+ assert((h.q.x-h.p.x)*dir>[330,400,460][id]);
+}
+console.log('Run activates on tick 150, cancels on release, and heavy blows and throws displace enemies on both sides.');
