@@ -14,7 +14,7 @@ function loadArt(src,priority='auto'){
 }
 const menuPreviews=names.map(name=>framesForMenu(name));
 function framesForMenu(name){
- return Object.fromEntries(['menuFlow0','menuFlow1','menuFlow2','menuFlow3','menuReady','menuCard'].map(pose=>[pose,loadArt(fighterArt(name,pose),'high')]));
+ return Object.fromEntries(['menuRest','menuLead','menuFlow0','menuFlow1','menuFlow2','menuFlow3','menuReady','menuCard'].map(pose=>[pose,loadArt(fighterArt(name,pose),'high')]));
 }
 const portraits=paths.map(src=>loadArt(src));
 const frames=(prefix,count)=>Array.from({length:count},(_,i)=>prefix+i);
@@ -27,7 +27,8 @@ const motorcycle=loadArt(propArt('moto'));
 const mounted=loadArt(propArt('mounted'));
 const ground=454;
 const introLength=320;
-const menuTrack=new URL('../assets/menu.mp3',import.meta.url).href;
+const defaultMenuTrack=new URL('../assets/menu.mp3',import.meta.url).href;
+const itzaMenuTrack=new URL('../assets/itza.mp3',import.meta.url).href;
 const fighterLines=['A ver si alcanzas a la luna.', 'Cuando quieras.', '¡Vamos, que ya calenté!'];
 const rivalCue=185,roundCue=255,fightCue=290;
 const valid=art=>art?.complete&&art.naturalWidth;
@@ -153,7 +154,7 @@ function contender(id,side,confirmed){
  return h('figure',{className:'contender '+side,style:{'--fighter':f.color}},
   h('div',{key:name+'-'+confirmed,className:'contender-art'+(confirmed?' confirmed':' casual')},
     confirmed?h('img',{src:menuPreviews[id].menuReady.src,alt:''}):
-     frames('menuFlow',4).map((pose,i)=>h('img',{key:pose,className:'menu-frame frame-'+i,src:menuPreviews[id][pose].src,alt:''}))),
+     ['menuRest','menuLead',...frames('menuFlow',4)].map((pose,i)=>h('img',{key:pose,className:'menu-frame frame-'+i,src:menuPreviews[id][pose].src,alt:''}))),
   h('figcaption',null,h('span',null,side==='left'?'JUGADOR':'RIVAL CPU'),h('strong',null,f.name),h('small',null,f.title)));
 }
 function Roster({pick,rival,confirmed,rivalConfirmed,onMove,onChoose,onRival,onLaunch}){
@@ -174,6 +175,7 @@ function App(){
  const [pick,setPick]=useState(0),[rival,setRival]=useState(1),[match,setMatch]=useState(null),[hud,setHud]=useState(null),[intro,setIntro]=useState(0),[muted,setMuted]=useState(false);
  const [confirmed,setConfirmed]=useState(false),[rivalConfirmed,setRivalConfirmed]=useState(false);
  const music=useRef(null);
+ const menuTrack=pick===0?itzaMenuTrack:defaultMenuTrack;
  const input=useRef(null),canvas=useRef(null),skip=useRef(false),audio=useRef(null),silence=useRef(false);
  if(!input.current)input.current=createInputBuffer();
  function unlock(){
@@ -204,7 +206,7 @@ function App(){
  useEffect(()=>{
   if(match)music.current.pause();
   else playMenu();
- },[match]);
+ },[match,menuTrack]);
  function duel(){unlock();sound('menuConfirm');music.current?.pause();input.current.clear();skip.current=false;setIntro(0);setHud(null);setMatch(start(pick,rival));}
  function rosterBack(){setConfirmed(false);setRivalConfirmed(false);setHud(null);setMatch(null);}
  function select(i,confirm=false){
@@ -296,6 +298,6 @@ function App(){
     h(Roster,{pick,rival,confirmed,rivalConfirmed,onMove:select,onChoose:i=>select(i,true),onRival:chooseRival,onLaunch:duel})),
   match&&h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑ / ␣','Saltar','arrowup'],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['L','Bloquear','l']].map(([key,label,code])=>
    h('button',{type:'button',key:code,disabled:!match||!!snapshot.result, className:'control',onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);input.current.press(code);},onPointerUp:()=>input.current.release(code),onPointerCancel:()=>input.current.release(code),onLostPointerCapture:()=>input.current.release(code)},h('kbd',null,key),label))),
-  match&&h('p',{className:'hint'},'Doble toque ←/→ o A/D para dash. Pulsa J + K para rodar hacia el rival. ↓ + J/K ataca bajo o en picada.'));
+  match&&h('p',{className:'hint'},'Doble toque ←/→ o A/D para dash. Dirección + J + K para rodar. Mantén W + A/D para encadenar saltos.'));
 }
 ReactDOM.render(h(App),document.getElementById('root'));

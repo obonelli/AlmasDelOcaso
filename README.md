@@ -14,12 +14,12 @@ Juego arcade de peleas 2D. Es un sitio estático de HTML, CSS y JavaScript. La i
 ## Movimiento
 
 - A/D o ←/→ para caminar. Pulsa dos veces la misma dirección para hacer dash.
-- W, ↑ o Espacio para saltar.
+- W, ↑ o Espacio para saltar. Mantén W con A/D o una flecha lateral para volver a saltar al aterrizar.
 - J + K para rodar. Hacia el rival, la rodada atraviesa su posición y termina del otro lado, incluso junto al borde. Si mantienes la dirección contraria, la rodada se aleja.
 - ↓ o S + J/K para atacar bajo o en picada. ↓ o S + L para bloquear agachado. L justo antes del golpe activa el parry.
 - El rival CPU juega con pausas largas para practicar.
 
-En el selector, usa ←/→ para recorrer combatientes y ↑/↓ para mover la selección del rival. La pista del menú se lee de `public/assets/menu.mp3`. Se reproduce en bucle en el menú y se pausa al comenzar el combate. Si el navegador bloquea la reproducción automática, se activa al interactuar con el menú.
+En el selector, usa ←/→ para recorrer combatientes y ↑/↓ para mover la selección del rival. La pista del menú cambia con el jugador resaltado: Itza usa `public/assets/itza.mp3`, mientras que David y María comparten `public/assets/menu.mp3`. Se reproduce en bucle en el menú y se pausa al comenzar el combate. Si el navegador bloquea la reproducción automática, se activa al interactuar con el menú.
 
 Para jugar en local, ejecuta `python -m http.server 8000 --directory public` y abre `http://localhost:8000`. Para probar el motor, ejecuta `node tests/engine.test.mjs`.
 

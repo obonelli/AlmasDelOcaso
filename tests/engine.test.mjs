@@ -208,3 +208,42 @@ for(let t=0;t<440;t++){
 assert(starts.length>=2&&starts.length<=4);
 assert(starts[0]>=120&&starts.slice(1).every((t,i)=>t-starts[i]>=112));
 console.log('Low guard, slower sparring attacks and no CPU parries passed.');
+
+
+for(const direction of ['a','d','arrowleft','arrowright']){
+ const held=start(0,1);
+ let jumps=0,landings=0;
+ for(let tick=0;tick<130;tick++){
+   advance(held,keys('w',direction),cpu);
+   if(held.events[0]==='jump')jumps++;
+   if(held.events[0]==='land')landings++;
+ }
+ assert(jumps>=3&&landings>=2,direction+' keeps jumping while held');
+ const roll=start(0,1);
+ advance(roll,keys(direction,'j','k'),cpu);
+ assert.equal(roll.p.mobility?.dir,['a','arrowleft'].includes(direction)?-1:1);
+}
+const solo=start(0,1);
+let soloJumps=0;
+for(let tick=0;tick<110;tick++){
+ advance(solo,keys('w'),cpu);
+ if(solo.events[0]==='jump')soloJumps++;
+}
+assert.equal(soloJumps,1);
+const queuedDirection=match();
+queuedDirection.p.y=12;queuedDirection.p.vy=-8;
+advance(queuedDirection,keys('arrowleft','j','k'),cpu);
+advance(queuedDirection,keys(),cpu);
+advance(queuedDirection,keys(),cpu);
+assert.equal(queuedDirection.p.mobility?.dir,-1);
+assert.equal(queuedDirection.p.mobility?.cross,false);
+const rapidTurn=match();
+advance(rapidTurn,keys('a','arrowright','j','k'),cpu);
+assert.equal(rapidTurn.p.mobility?.dir,1);
+const tappedTurn=match();
+const shortInput=createInputBuffer();
+for(const key of ['arrowleft','j','k']){shortInput.press(key);shortInput.release(key);}
+const turn=shortInput.sample();
+advance(tappedTurn,turn.held,cpu,turn.pressed);
+assert.equal(tappedTurn.p.mobility?.dir,-1);
+console.log('Directional repeat jumps and rolls passed with both key layouts and buffered presses.');

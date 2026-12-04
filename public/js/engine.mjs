@@ -19,7 +19,7 @@ export function createInputBuffer(){
  };
 }
 export function start(player,rival){
- const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},attackTaps:{j:-100,k:-100},rollQueued:-100,pendingAttack:null});
+ const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},attackTaps:{j:-100,k:-100},rollQueued:-100,rollDirection:0,pendingAttack:null});
  return {p:fighter(player,275,1),q:fighter(rival,685,-1),ticks:0,aiReadyAt:120,flash:null,result:null,over:0,events:[]};
 }
 function strike(f,type){
@@ -36,6 +36,15 @@ function beginMobility(f,kind,dir,opponent){
  f.attack=null;
  f.lastTap[-1]=f.lastTap[1]=-100;
 }
+function horizontal(keys){
+ if(!keys)return 0;
+ let dir=0;
+ for(const key of keys){
+   if(key==='d'||key==='arrowright')dir=1;
+   else if(key==='a'||key==='arrowleft')dir=-1;
+ }
+ return dir;
+}
 function act(f,opponent,keys,tick,canRoll=true,presses=null){
  const guard=keys.has('l'), down=keys.has('s')||keys.has('arrowdown');
  const ready=!f.attack&&!f.stun&&!f.dizzy&&!f.mobility;
@@ -47,11 +56,9 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
  f.guardHeld=guard;
  f.down=down;
  f.crouch=down&&!f.y&&!f.dizzy&&!f.mobility;
- const direction=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
- const tappedRight=presses?.has('d')||presses?.has('arrowright');
- const tappedLeft=presses?.has('a')||presses?.has('arrowleft');
- const tapDirection=presses?(tappedRight===tappedLeft?0:tappedRight?1:-1):(direction!==f.directionHeld?direction:0);
- f.directionHeld=direction;f.move=direction||tapDirection;
+ const direction=horizontal(keys);
+ const tapDirection=presses?horizontal(presses):(direction!==f.directionHeld?direction:0);
+ f.directionHeld=direction;f.move=tapDirection||direction;
  const jump=keys.has(' ')||keys.has('arrowup')||keys.has('w');
  const freshJump=presses?[' ','arrowup','w'].some(key=>presses.has(key)):jump&&!f.jumpHeld;
  const punchTap=tapped('j',f.punchHeld),kickTap=tapped('k',f.kickHeld);
@@ -64,6 +71,7 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
    );
    if(chord){
      f.rollQueued=tick+rollBuffer;
+     f.rollDirection=tapDirection||direction;
      f.attackTaps.j=f.attackTaps.k=-100;
      f.pendingAttack=null;
    }
@@ -71,7 +79,7 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
    const canCancelDash=f.mobility?.kind==='dash';
    if(f.rollQueued>=tick&&!f.y&&!f.stun&&!f.dizzy&&!f.mobilityLock&&
     (!f.attack||startup)&&(!f.mobility||canCancelDash)){
-     beginMobility(f,'roll',direction||(opponent.x>=f.x?1:-1),opponent);return;
+     beginMobility(f,'roll',f.rollDirection||direction||(opponent.x>=f.x?1:-1),opponent);return;
    }
  }
  if(f.stun||f.dizzy||f.mobility){f.pendingAttack=null;return;}
@@ -82,7 +90,11 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
      beginMobility(f,'dash',tapDirection,opponent);return;
    }
  }
- if(freshJump && ready && !f.block && !f.y && !f.crouch)f.vy=jumpImpulse;
+ // A held W with a direction repeats on landing; a solo jump stays edge-triggered.
+ const repeatingJump=keys.has('w')&&direction!==0&&f.landing<=3;
+ if((freshJump||repeatingJump)&&ready&&!f.block&&!f.y&&!f.crouch){
+   f.vy=jumpImpulse;f.landing=0;
+ }
  if(f.attack&&f.y&&down&&f.age<attackTiming[f.attack].active)f.aim='dive';
  const attack=kickTap?'kick':punchTap?'light':null;
  if(f.rollQueued>=tick)return;
