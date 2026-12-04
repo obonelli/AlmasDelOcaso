@@ -229,6 +229,8 @@ function draw(ctx,g,intro=introLength){
 // Each entry holds one complete sprite until the next pose is ready.
 const idleCycle=[[0,1024],[1,576],[2,768],[1,768],[3,128],[0,896],[1,512],
  [4,192],[5,192],[6,192],[7,192],[8,192],[4,192],[0,576]];
+const readyIdle=[[0,1024],[1,160],[2,192],[3,320],[2,192],[1,160],[0,768],
+ [4,110],[0,896],[1,160],[2,192],[3,320],[2,192],[1,160],[0,640]];
 function MenuPortrait({id,side,confirmed}){
  const surface=useRef(null);
  useEffect(()=>{
@@ -240,21 +242,22 @@ function MenuPortrait({id,side,confirmed}){
    const version=++generation;
    let index=side==='right'?2:0;
    const animated=!motion.matches;
+   const sequence=confirmed?readyIdle:idleCycle;
    const cycle=menuPreviews[id].menuReadyCycle;
    function show(){
     if(disposed||generation!==version)return;
-    const [pose,delay]=confirmed?[0,[80,72,65][id]]:idleCycle[index];
-    const art=menuPreviews[id][confirmed?'menuReady':menuIdle[animated?pose:0]];
+    const [pose,delay]=sequence[animated?index:0];
+    const art=confirmed?cycle:menuPreviews[id][menuIdle[pose]];
     function paintFrame(){
      if(disposed||generation!==version||!valid(art))return;
-     const nativeHeight=(confirmed?[214,214,216]:[218,219,218])[id];
+     const nativeHeight=(confirmed?[220,214,221]:[218,219,218])[id];
      const size=240*roster[id].heightCm*(218/165)/nativeHeight;
      ctx.clearRect(0,0,260,260);
-     if(confirmed&&animated&&valid(cycle)){
-      ctx.drawImage(cycle,index%6*240,Math.floor(index/6)*240,240,240,(260-size)/2,260-size,size,size);
+     if(confirmed){
+      ctx.drawImage(cycle,pose*240,0,240,240,(260-size)/2,260-size,size,size);
      }else ctx.drawImage(art,(260-size)/2,260-size,size,size);
      if(animated){
-      index=(index+1)%(confirmed?30:idleCycle.length);
+      index=(index+1)%sequence.length;
       timer=setTimeout(show,delay);
      }
     }
@@ -274,7 +277,7 @@ function contender(id,side,confirmed){
   h(MenuPortrait,{id,side,confirmed}),
   h('figcaption',null,h('strong',null,f.name),h('small',null,f.title)));
 }
-const gameVersion='1.4.1';
+const gameVersion='1.4.2';
 const techniqueRows=[
  ['A / D · ← / →','Caminar'],['Doble toque adelante','Mantén el segundo toque para correr'],['W / ↑','Saltar'],['S / ↓','Agacharse'],
  ['U / I','Puño medio / fuerte'],['J / K','Patada media / fuerte'],
