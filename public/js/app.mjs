@@ -12,9 +12,10 @@ function loadArt(src,priority='auto'){
  image.src=src;
  return image;
 }
+const menuIdle=['menuRest','menuBreathe0','menuBreathe1','menuBlink','menuLead','menuFlow0','menuFlow1','menuFlow2','menuFlow3'];
 const menuPreviews=names.map(name=>framesForMenu(name));
 function framesForMenu(name){
- return Object.fromEntries(['menuRest','menuLead','menuFlow0','menuFlow1','menuFlow2','menuFlow3','menuReady','menuCard'].map(pose=>[pose,loadArt(fighterArt(name,pose),'high')]));
+ return Object.fromEntries([...menuIdle,'menuReady','menuCard'].map(pose=>[pose,loadArt(fighterArt(name,pose),'high')]));
 }
 const portraits=paths.map(src=>loadArt(src));
 const frames=(prefix,count)=>Array.from({length:count},(_,i)=>prefix+i);
@@ -154,7 +155,7 @@ function contender(id,side,confirmed){
  return h('figure',{className:'contender '+side,style:{'--fighter':f.color}},
   h('div',{key:name+'-'+confirmed,className:'contender-art'+(confirmed?' confirmed':' casual')},
     confirmed?h('img',{src:menuPreviews[id].menuReady.src,alt:''}):
-     ['menuRest','menuLead',...frames('menuFlow',4)].map((pose,i)=>h('img',{key:pose,className:'menu-frame frame-'+i,src:menuPreviews[id][pose].src,alt:''}))),
+     menuIdle.map((pose,i)=>h('img',{key:pose,className:'menu-frame frame-'+i,src:menuPreviews[id][pose].src,alt:''}))),
   h('figcaption',null,h('span',null,side==='left'?'JUGADOR':'RIVAL CPU'),h('strong',null,f.name),h('small',null,f.title)));
 }
 function Roster({pick,rival,confirmed,rivalConfirmed,onMove,onChoose,onRival,onLaunch}){
