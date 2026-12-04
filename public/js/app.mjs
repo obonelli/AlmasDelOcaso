@@ -1,6 +1,6 @@
 import {chooseBattleFighter,playSound} from './audio.mjs';
 const {useEffect,useRef,useState}=React;
-import {roster,start,advance,nextRound,controls,attackTiming,createInputBuffer} from './engine.mjs';
+import {roster,start,advance,nextRound,controls,attackTiming,spells,createInputBuffer} from './engine.mjs';
 const h=React.createElement;
 const names=['itza','davidad','maria'];
 const fighterArt=(name,pose='portrait')=>new URL('../assets/fighters/'+name+'/'+pose+'.webp',import.meta.url).href;
@@ -24,8 +24,7 @@ const poses=['crouchInhale','lowGuardInhale','blockInhale','guard','windup','hur
  ...frames('walkFlow',8),...frames('airFlow',4),...frames('punchFlow',4),...frames('kickFlow',4),...rollSequence,
  ...frames('signature',5),'grabReach','thrown','knockdown',...frames('dashForward',3),...frames('dashBack',3)];
 const sprites=names.map(n=>Object.fromEntries(poses.map(p=>[p,loadArt(fighterArt(n,p),'low')])));
-const combatFrames=names.map(n=>Array.from({length:3},(_,tier)=>
- Array.from({length:8},(_,i)=>loadArt(fighterArt(n,'combat'+tier+'_'+i),'low'))));
+const combatFrames=names.map(n=>frames('combat0_',8).map(pose=>loadArt(fighterArt(n,pose),'low')));
 const motorcycle=loadArt(propArt('moto'));
 const mounted=loadArt(propArt('mounted'));
 const ground=454;
@@ -43,46 +42,22 @@ function shade(ctx,x,y,w,alpha){
  shadow.addColorStop(0,'rgba(7,4,14,'+alpha+')');shadow.addColorStop(1,'#07040e00');
  ctx.fillStyle=shadow;ctx.fillRect(-w,-w,w*2,w*2);ctx.restore();
 }
-// Packed in the same pose order as sprites, eight cells per page.
-const wearPages=names.map(name=>Array.from({length:Math.ceil(poses.length/8)},(_,page)=>
- loadArt(fighterArt(name,'wearPage'+page),'low')));
-const poseSlots=new Map(poses.map((pose,i)=>[pose,i]));
-const wornFrames=new WeakMap();
-function wornFrame(img,id,pose,tier){
- if(!tier)return img;
- const slot=poseSlots.get(pose),page=wearPages[id][Math.floor(slot/8)];
- if(!valid(page))return img;
- let variants=wornFrames.get(img);
- if(!variants){variants=[];wornFrames.set(img,variants);}
- if(variants[tier])return variants[tier];
- const c=document.createElement('canvas');c.width=img.width;c.height=240;
- const brush=c.getContext('2d'),x=slot%8*300,y=(tier-1)*480,offset=(img.width-300)/2;
- brush.drawImage(img,0,0);
- brush.globalCompositeOperation='source-atop';
- brush.drawImage(page,x,y,300,240,offset,0,300,240);
- brush.globalCompositeOperation='destination-out';
- brush.drawImage(page,x,y+240,300,240,offset,0,300,240);
- variants[tier]=c;return c;
-}
 function idleFrame(tick,id){
  const t=(tick+id*31)%192;
  if(t>=139&&t<146)return 2;
  const breath=t%96;
  return breath<17?0:breath<28?6:breath<40?7:breath<57?1:breath<69?7:breath<80?6:0;
 }
-function paint(ctx,id,pose,x,y,face,tick=null,hp=100){
- const tier=hp>66?0:hp>33?1:2;
+function paint(ctx,id,pose,x,y,face,tick=null){
  const index=pose==='guard'&&tick!==null?idleFrame(tick,id):pose.startsWith('cast')?3+Number(pose.slice(4)):null;
- const special=index===null?null:combatFrames[id][tier][index];
+ const special=index===null?null:combatFrames[id][index];
  const inhale=tick!==null&&['crouch','block','lowGuard'].includes(pose)&&((tick+id*31)%96)>=29&&((tick+id*31)%96)<65;
  const poseName=inhale&&valid(sprites[id][pose+'Inhale'])?pose+'Inhale':pose;
  const regular=sprites[id][poseName]??sprites[id].guard;
  const frame=valid(special)?special:valid(regular)?regular:portraits[id];
  if(!valid(frame))return;
- // The bespoke idle and casting sequences already include both worn costumes.
- const img=frame===regular?wornFrame(frame,id,sprites[id][poseName]?poseName:'guard',tier):frame;
  ctx.save();ctx.translate(x,y);ctx.scale(face,1);
- ctx.drawImage(img,-img.width/2,-240,img.width,240);
+ ctx.drawImage(frame,-frame.width/2,-240,frame.width,240);
  ctx.restore();
 }
 function bike(ctx,x,face,riding=false){
@@ -196,7 +171,7 @@ function draw(ctx,g,intro=introLength){
    if(kind==='roll')visualFace=dir;
   }
   if(f.cast){
-   const release=[12,7,16][f.id];
+   const release=spells[f.id].windup;
    pose='cast'+(f.cast.age<release?0:f.cast.age<release+5?1:2);
    visualFace=f.cast.dir;
   }
@@ -216,7 +191,7 @@ function draw(ctx,g,intro=introLength){
    ctx.rotate(g.grapple.dir*Math.sin(Math.PI*u)*[.55,2.6,.32][owner.id]);
    ctx.translate(-f.x,-pivot);
   }
-  paint(ctx,f.id,pose,f.x+lean*f.face,y,visualFace,resting?g.ticks:null,f.hp);
+  paint(ctx,f.id,pose,f.x+lean*f.face,y,visualFace,resting?g.ticks:null);
   ctx.restore();
   ctx.save();ctx.translate(f.x,y);ctx.scale(f.face,1);
   if(f.block){ctx.strokeStyle='#b9efff';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(36,f.crouch?-74:-112,40,f.crouch?55:83,0,-1.35,1.35);ctx.stroke();}

@@ -421,6 +421,18 @@ for(const [down,side] of [['s','d'],['arrowdown','arrowleft']]){
  assert.equal(g.p.cast.dir,side==='d'?1:-1);
  const late=start(2,0);
  advance(late,keys(down),cpu);advance(late,keys(side),cpu);
- for(let i=0;i<12;i++)advance(late,keys(),cpu);
+ for(let i=0;i<45;i++)advance(late,keys(),cpu);
  advance(late,keys('j'),cpu);assert.equal(late.p.cast,null);assert.equal(late.p.attack,'light');
 }
+
+for(const [down,dir,sign] of [['s','a',-1],['s','d',1],['arrowdown','arrowleft',-1],['arrowdown','arrowright',1]]){
+ for(const order of [[down,dir,'j'],[down,'j',dir],[dir,down,'j'],[dir,'j',down],['j',dir,down],['j',down,dir]]){
+  const g=start(0,1);
+  for(const key of order)advance(g,keys(),cpu,keys(key));
+  assert.equal(g.p.cast?.dir,sign,order.join(' '));
+ }
+ const g=start(1,0);
+ advance(g,keys(down,dir,'j'),cpu,keys(down,dir,'j'));
+ assert.equal(g.p.cast?.dir,sign);
+}
+console.log('Fast projectile chords work in both directions, including taps released between frames.');

@@ -19,7 +19,7 @@ export function createInputBuffer(){
  };
 }
 export function start(player,rival){
- const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},cast:null,castReadyAt:0,downUntil:-1,shotUntil:-1,shotDir:0,grabHeld:false,push:0,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
+ const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,walk:0,jumpHeld:false,punchHeld:false,kickHeld:false,guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},cast:null,castReadyAt:0,downUntil:-1,shotUntil:-1,shotDir:0,sideTick:-100,punchTick:-100,grabHeld:false,push:0,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
  return {p:fighter(player,275,1),q:fighter(rival,685,-1),round:1,wins:[0,0],roundResult:null,ticks:0,aiReadyAt:120,shots:[],grapple:null,wallImpact:null,flash:null,result:null,over:0,events:[]};
 }
 function strike(f,type){
@@ -45,10 +45,10 @@ function horizontal(keys){
  }
  return dir;
 }
-const spells=[
- {windup:12,recovery:17,speed:7,damage:8,push:9,height:132,radius:18,cooldown:65},
- {windup:7,recovery:12,speed:14,damage:5,push:5,height:143,radius:8,cooldown:49},
- {windup:16,recovery:20,speed:9,damage:10,push:17,height:147,radius:19,cooldown:80}
+export const spells=[
+ {windup:4,recovery:17,speed:7,damage:8,push:9,height:132,radius:18,cooldown:65},
+ {windup:3,recovery:12,speed:14,damage:5,push:5,height:143,radius:8,cooldown:49},
+ {windup:5,recovery:20,speed:9,damage:10,push:17,height:147,radius:19,cooldown:80}
 ];
 function startCast(f,dir,tick){
  f.face=dir;f.move=0;f.vx=0;f.crouch=false;f.block=false;f.parry=0;
@@ -68,6 +68,7 @@ function advanceShots(g,hits){
  }
  g.shots=g.shots.filter(s=>!s.done&&s.x>=0&&s.x<=960);
 }
+const motionWindow=20, punchWindow=18, chordGrace=3;
 function act(f,opponent,keys,tick,canRoll=true,presses=null){
  if(f.cast)return;
  const guard=keys.has('l'), down=keys.has('s')||keys.has('arrowdown');
@@ -87,15 +88,20 @@ function act(f,opponent,keys,tick,canRoll=true,presses=null){
  f.crouch=down&&!f.y&&!f.dizzy&&!f.mobility;
  const direction=horizontal(keys);
  const tapDirection=presses?horizontal(presses):(direction!==f.directionHeld?direction:0);
- if(down||presses?.has('s')||presses?.has('arrowdown'))f.downUntil=tick+12;
+ const downInput=down||presses?.has('s')||presses?.has('arrowdown');
+ if(downInput)f.downUntil=tick+motionWindow;
  const punchTap=tapped('j',f.punchHeld),kickTap=tapped('k',f.kickHeld);
- if(tapDirection){
-  f.shotUntil=tick<=f.downUntil?tick+9:-1;
-  f.shotDir=tapDirection;
+ if(punchTap)f.punchTick=tick;
+ if(tapDirection){f.shotDir=tapDirection;f.sideTick=tick;}
+ const chordDirection=tapDirection||direction||(tick-f.sideTick<=chordGrace?f.shotDir:0);
+ if(tick<=f.downUntil&&chordDirection){
+  f.shotDir=chordDirection;f.shotUntil=tick+punchWindow;
  }
  f.directionHeld=direction;f.move=tapDirection||direction;
- if(canRoll&&punchTap&&tick<=f.shotUntil&&tick>=f.castReadyAt&&ready&&!f.attack&&!f.block&&!f.y){
-  f.punchHeld=keys.has('j');f.shotUntil=-1;
+ const earlyPunch=f.attack==='light'&&!f.connected&&f.age<attackTiming.light.active;
+ if(canRoll&&tick-f.punchTick<=chordGrace&&tick<=f.shotUntil&&tick>=f.castReadyAt&&
+    (!f.attack||earlyPunch)&&!f.stun&&!f.dizzy&&!f.mobility&&!f.block&&!f.y){
+  f.attack=null;f.punchHeld=keys.has('j');f.shotUntil=-1;f.punchTick=-100;f.sideTick=-100;
   startCast(f,f.shotDir,tick);return;
  }
  f.jumpHeld=jump;f.punchHeld=keys.has('j');f.kickHeld=keys.has('k');
