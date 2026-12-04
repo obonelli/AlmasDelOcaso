@@ -372,3 +372,21 @@ for(const dir of [-1,1]){
  for(let i=0;i<6;i++)advance(g,i===0?keys('k'):keys(),cpu);
  assert.equal(g.wallImpact.dir,dir);assert.equal(g.q.hp,100);
 }
+
+for(let id=0;id<3;id++){
+ for(const dir of [-1,1]){
+  for(const button of ['j','k']){
+   const g=start(id,(id+1)%3),toward=dir===1?'d':'a';
+   g.p.x=dir===1?785:175;g.q.x=g.p.x+dir*78;g.p.face=dir;
+   advance(g,keys('i'),cpu);
+   for(let i=0;i<65&&!g.wallImpact;i++)advance(g,keys(toward),cpu);
+   assert(g.wallImpact&&g.grapple);
+   advance(g,keys(toward,button),cpu,keys(button));
+   for(let i=0;i<12&&g.grapple;i++)advance(g,keys(toward),cpu);
+   assert.equal(g.p.comboDisplay,2);
+   assert.equal(g.grapple,null);
+   assert.equal(g.q.hp,91-[6,5,7][id]-(button==='k'?3:0));
+  }
+ }
+}
+console.log('All fighters link both strikes after a throw on either wall.');
