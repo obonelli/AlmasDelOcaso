@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {advance, start, attackTiming} from '../public/js/engine.mjs';
+import {advance, start, attackTiming, mobilityTiming} from '../public/js/engine.mjs';
 
 const cpu = () => .99;
 const keys = (...buttons) => new Set(buttons);
@@ -46,17 +46,19 @@ for(const [button,type,active] of [['j','light',attackTiming.light.active],['k',
  const low=match();
  advance(low,keys('arrowdown',button),cpu);
  assert.equal(low.p.crouch,true);
+ for(let i=0;i<4;i++)advance(low,keys('arrowdown'),cpu);
  assert.equal(low.p.aim,'low');
  assert.equal(low.p.attack,type);
  for(let i=1;i<active;i++)advance(low,keys('arrowdown'),cpu);
  assert(low.q.hp<100);
  const dive=match();
- dive.p.y=111;dive.p.vy=0;
+ dive.p.y=150;dive.p.vy=0;
  advance(dive,keys(button),cpu);
  assert.equal(dive.p.aim,'normal');
  advance(dive,keys('arrowdown'),cpu);
+ for(let i=0;i<3;i++)advance(dive,keys(),cpu);
  assert.equal(dive.p.aim,'dive');
- for(let i=2;i<active;i++)advance(dive,keys(),cpu);
+ for(let i=1;i<active;i++)advance(dive,keys(),cpu);
  assert(dive.q.hp<100);
 }
 for(let i=0;i<3;i++){
@@ -70,6 +72,7 @@ console.log('Parries, 30/180-tick stun, resets, low attacks, dive attacks and cr
 
 const pace=match();pace.q.x=800;
 advance(pace,keys('j'),cpu);
+for(let i=0;i<4;i++)advance(pace,keys(),cpu);
 assert.equal(pace.p.attack,'light');
 advance(pace,keys(),cpu);
 advance(pace,keys('k'),cpu);
@@ -78,6 +81,49 @@ for(let i=0;i<attackTiming.light.duration+20;i++)advance(pace,keys('k'),cpu);
 assert.equal(pace.p.attack,null);
 advance(pace,keys(),cpu);
 advance(pace,keys('k'),cpu);
+for(let i=0;i<4;i++)advance(pace,keys(),cpu);
 assert.equal(pace.p.attack,'kick');
 assert(attackTiming.kick.duration>attackTiming.light.duration);
 console.log('Arrow Up, attack recovery, and fresh presses passed.');
+
+const jumpW=match();
+advance(jumpW,keys('w'),cpu);
+assert(jumpW.p.y>0);
+
+for(const [key,dir,forward] of [['d',1,true],['a',-1,false]]){
+ const dash=start(0,1);
+ dash.q.x=830;
+ advance(dash,keys(key),cpu);
+ for(let i=0;i<6;i++)advance(dash,keys(),cpu);
+ const before=dash.p.x;
+ advance(dash,keys(key),cpu);
+ assert.equal(dash.p.mobility?.kind,'dash');
+ assert.equal(dash.p.mobility?.forward,forward);
+ assert(dash.events.includes('dash'));
+ for(let i=0;i<mobilityTiming.dash;i++)advance(dash,keys(),cpu);
+ assert((dash.p.x-before)*dir>75);
+}
+const hold=start(0,1);
+for(let i=0;i<25;i++)advance(hold,keys('d'),cpu);
+assert.equal(hold.p.mobility,null);
+
+for(const side of [-1,1]){
+ const roll=start(0,1);
+ roll.p.x=side===1?60:900;roll.q.x=side===1?136:824;
+ roll.p.face=side;roll.q.face=-side;
+ advance(roll,keys('j'),cpu);
+ assert.equal(roll.p.attack,null);
+ advance(roll,keys('j','k'),cpu);
+ assert.equal(roll.p.mobility?.kind,'roll');
+ assert(roll.events.includes('roll'));
+ for(let i=0;i<4;i++)advance(roll,keys('j','k'),cpu);
+ incoming(roll);
+ roll.q.face=roll.q.x>roll.p.x?-1:1;
+ advance(roll,keys('j','k'),cpu);
+ assert.equal(roll.p.hp,100);
+ for(let i=0;i<35;i++)advance(roll,keys('j','k'),cpu);
+ assert((roll.p.x-roll.q.x)*side>0);
+ assert.equal(roll.p.face,-side);
+ assert.equal(roll.p.attack,null);
+}
+console.log('W jump, both double-tap dashes, and corner escape with a staggered J+K chord passed.');

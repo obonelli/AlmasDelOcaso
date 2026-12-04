@@ -1,6 +1,6 @@
 import {playSound} from './audio.mjs';
 const {useEffect,useRef,useState}=React;
-import {roster,start,advance,controls,attackTiming} from './engine.mjs';
+import {roster,start,advance,controls,attackTiming,mobilityTiming} from './engine.mjs';
 const h=React.createElement;
 const names=['itza','davidad','maria'];
 const fighterArt=(name,pose='portrait')=>new URL('../assets/fighters/'+name+'/'+pose+'.webp',import.meta.url).href;
@@ -8,7 +8,7 @@ const propArt=name=>new URL('../assets/props/'+name+'.webp',import.meta.url).hre
 const paths=names.map(name=>fighterArt(name));
 const loadArt=src=>Object.assign(new Image(),{src});
 const portraits=paths.map(loadArt);
-const poses=['guard','windup','punch','kick','hurt','jump','land','block','intro','step0','step1','step2','step3','lowPunch','lowKick','divePunch','diveKick','dizzy0','dizzy1'];
+const poses=['guard','windup','punch','kick','hurt','jump','land','block','intro','step0','step1','step2','step3','lowPunch','lowKick','divePunch','diveKick','dizzy0','dizzy1','dashForward0','dashForward1','dashForward2','dashBack0','dashBack1','dashBack2','roll0','roll1','roll2'];
 const sprites=names.map(n=>Object.fromEntries(poses.map(p=>[p,loadArt(fighterArt(n,p))])));
 const motorcycle=loadArt(propArt('moto'));
 const mounted=loadArt(propArt('mounted'));
@@ -79,14 +79,21 @@ function draw(ctx,g,intro=introLength){
   const attacking=f.attack&&f.age>=active&&f.age<active+8;
   const attackPose=f.aim==='normal'?(f.attack==='kick'?'kick':'punch'):f.aim+(f.attack==='kick'?'Kick':'Punch');
   const idlePose=f.y?'jump':f.landing||f.crouch?'land':f.walk?'step'+Math.floor(f.walk/6)%4:'guard';
-  const pose=!f.hp?'hurt':f.dizzy?'dizzy'+Math.floor(f.dizzy/7)%2:f.stun?'hurt':f.block?'block':attacking?attackPose:f.attack?(f.y?'jump':f.aim==='low'?'land':'windup'):idlePose;
+  let pose=!f.hp?'hurt':f.dizzy?'dizzy'+Math.floor(f.dizzy/7)%2:f.stun?'hurt':f.block?'block':attacking?attackPose:f.attack?(f.y?'jump':f.aim==='low'?'land':'windup'):idlePose;
+  let visualFace=f.face;
+  if(f.mobility){
+   const {kind,dir,age,forward}=f.mobility;
+   const phase=Math.min(2,Math.floor(age*3/mobilityTiming[kind]));
+   pose=(kind==='roll'?'roll':forward?'dashForward':'dashBack')+phase;
+   if(kind==='roll')visualFace=dir;
+  }
   const lean=attacking?(f.attack==='kick'?20:15):0;
   shade(ctx,f.x,ground+1,Math.max(24,56-f.y*.23),Math.max(.19,.82-f.y*.016));
   if(!f.y && f.walk && pose.startsWith('step')){
    shade(ctx,f.x-31,ground,20,.63);shade(ctx,f.x+31,ground,20,.63);
   }
-  const resting=f.hp&&!f.y&&!f.attack&&!f.stun&&!f.dizzy&&!f.landing&&(f.crouch||f.block||!f.walk);
-  paint(ctx,f.id,pose,f.x+lean*f.face,y,f.face,resting?g.ticks:null);
+  const resting=f.hp&&!f.y&&!f.attack&&!f.stun&&!f.dizzy&&!f.landing&&!f.mobility&&(f.crouch||f.block||!f.walk);
+  paint(ctx,f.id,pose,f.x+lean*f.face,y,visualFace,resting?g.ticks:null);
   ctx.save();ctx.translate(f.x,y);ctx.scale(f.face,1);
   if(f.block){ctx.strokeStyle='#b9efff';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(36,-112,40,83,0,-1.35,1.35);ctx.stroke();}
   if(f.attack && f.age>=active && f.age<active+12){
@@ -171,8 +178,8 @@ function App(){
     h('div',{className:'select'},h('h2',null,'Elige combatiente'),h('div',{className:'cards'},roster.map((f,i)=>h('button',{key:f.name,className:'card',style:{'--accent':f.color},'aria-pressed':pick===i,onClick:()=>select(i)},
       h('img',{src:paths[i],alt:''}),h('strong',null,f.name),h('span',null,f.title)))),
       h('div',{className:'launch'},h('label',null,'Rival CPU',h('select',{value:rival,onChange:e=>setRival(Number(e.target.value))},roster.map((f,i)=>i===pick?null:h('option',{key:f.name,value:i},f.name)))),h('button',{className:'primary',onClick:duel},'Iniciar duelo')))),
-  h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['↑ / ␣','Saltar','arrowup'],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['L','Bloquear','l']].map(([key,label,code])=>
+  h('footer',null,[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑ / ␣','Saltar','arrowup'],['↓','Agacharse','arrowdown'],['J','Puñetazo','j'],['K','Patada','k'],['L','Bloquear','l']].map(([key,label,code])=>
    h('button',{type:'button',key:code,disabled:!match||!!snapshot.result, className:'control',onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);keyset.current.add(code);},onPointerUp:()=>keyset.current.delete(code),onPointerCancel:()=>keyset.current.delete(code),onLostPointerCapture:()=>keyset.current.delete(code)},h('kbd',null,key),label))),
-  h('p',{className:'hint'},'↓ o S + J/K para ataques bajos o en picada. Pulsa L justo antes del impacto para hacer parry.'));
+  h('p',{className:'hint'},'Doble toque ←/→ o A/D para dash. Pulsa J + K para rodar hacia el rival. ↓ + J/K ataca bajo o en picada.'));
 }
 ReactDOM.render(h(App),document.getElementById('root'));
