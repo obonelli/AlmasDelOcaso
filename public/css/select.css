@@ -19,7 +19,7 @@
 .contender figcaption strong{font-size:clamp(2.75rem,6vw,5rem);line-height:.95;text-transform:uppercase;color:var(--fighter);text-shadow:0 2px 10px #14091f}
 .contender figcaption small{margin-top:5px;color:#f3daed;font-size:.84rem}
 .draft{grid-area:1/2;align-self:center;display:flex;flex-direction:column;align-items:center;gap:15px;text-align:center;min-width:0;padding:8px 0}
-.roster-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
+.roster-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%}
 .roster-tile{padding:0;display:grid;grid-template-rows:1fr;aspect-ratio:1;color:#f4e7fa;background:#30203b;border:1px solid #9c6b78;min-height:0;overflow:hidden;border-radius:3px;box-shadow:0 5px 12px #0b0414b0;transition:border-color .13s,box-shadow .13s}
 .roster-tile[aria-pressed=true]{border-color:#fff1cf;outline:1px solid #ffc186;box-shadow:0 0 17px #f39d6c8c}
 .rival-picker{display:flex;align-items:center;justify-content:center;gap:9px;color:#f4d3b7;font-size:.8rem;font-weight:700}
@@ -57,3 +57,5 @@
 .tech-body dl{margin:5px 0 0}.tech-body dl>div{padding:6px 0;border-bottom:1px solid #453447;font-size:.84rem}.tech-body dd{margin:0;text-align:right}.tech-body kbd{color:#ffd3aa;font-size:.78rem}
 .touch-controls{display:none}
 @media (any-pointer:coarse){.touch-controls{display:grid}}
+
+.liria-preview{width:100%;height:100%;object-fit:contain;object-position:center bottom}.contender.right .liria-preview{transform:scaleX(-1)}

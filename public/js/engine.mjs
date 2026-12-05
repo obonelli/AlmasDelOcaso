@@ -1,7 +1,8 @@
 export const roster = [
  {name:'Itza', heightCm:165, guardPixels:220, title:'Guardiana lunar', color:'#c6a4ff', speed:4.95, reach:116, power:6},
  {name:'David', heightCm:178, guardPixels:214, title:'Sombra nocturna', color:'#77d9ff', speed:5.8, reach:98, power:5},
- {name:'María', heightCm:161, guardPixels:221, title:'Llama del alba', color:'#ff987d', speed:4.55, reach:132, power:7}
+ {name:'María', heightCm:161, guardPixels:221, title:'Llama del alba', color:'#ff987d', speed:4.55, reach:132, power:7},
+ {name:'Liria', heightCm:168, guardPixels:224, title:'Guardiana de los lirios', color:'#a8d8ff', speed:3.1, reach:105, power:0}
 ];
 // Grounded idle silhouettes are measured from sole to crown at native resolution.
 export const fighterScale=id=>roster[id].heightCm*(220/165)/roster[id].guardPixels;
@@ -31,7 +32,7 @@ export function createInputBuffer(){
  };
 }
 export function start(player,rival){
- const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,jumpUntil:-1,walk:0,dashNext:null,running:false,jumpHeld:false,heldStrikes:new Set(),guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},cast:null,castReadyAt:0,downUntil:-1,shotUntil:-1,shotDir:0,sideTick:-100,punchTick:-100,grabHeld:false,push:0,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
+ const fighter=(id,x,face)=>({id,x,y:0,vx:0,vy:0,face,shieldLift:0,hp:100,combo:0,comboUntil:-1,comboDisplay:0,comboHideAt:0,block:false,move:0,attack:null,age:0,stun:0,landing:0,jumpUntil:-1,walk:0,dashNext:null,running:false,jumpHeld:false,heldStrikes:new Set(),guardHeld:false,parry:0,parried:0,dizzy:0,crouch:false,aim:'normal',mobility:null,mobilityLock:0,directionHeld:0,lastTap:{'-1':-100,1:-100},cast:null,castReadyAt:0,downUntil:-1,shotUntil:-1,shotDir:0,sideTick:-100,punchTick:-100,grabHeld:false,push:0,grabAge:0,grabPose:null,rollHeld:false,nextAttackAt:0,rollQueued:-100,rollDirection:0,pendingAttack:null});
  return {p:fighter(player,275,1),q:fighter(rival,685,-1),round:1,wins:[0,0],roundResult:null,ticks:0,aiReadyAt:120,shots:[],grapple:null,wallImpact:null,flash:null,result:null,over:0,events:[]};
 }
 function strike(f,type){
@@ -89,6 +90,12 @@ function plantedKick(f){
 }
 function planted(f){return f.block||plantedKick(f);}
 function act(f,opponent,keys,tick,canRoll=true,presses=null){
+ if(f.id===3){
+  f.block=keys.has('l')&&!f.stun&&!f.dizzy&&!f.y;
+  f.shieldLift=clamp(f.shieldLift+(f.block?1:-1),0,9);
+  f.move=f.block?0:horizontal(keys);
+  return;
+ }
  if(f.cast)return;
  const guard=keys.has('l'), down=keys.has('s')||keys.has('arrowdown');
  const jump=keys.has('arrowup')||keys.has('w');
@@ -207,6 +214,7 @@ function canHit(f,t){
  return reach>=0&&reach-halfWidth<=tip&&h+radius>=0&&h-radius<=top;
 }
 function grabInput(f,target,keys,pressed,tick){
+ if(f.id===3)return null;
  const held=keys.has('o'),tap=pressed?pressed.has('o'):held&&!f.grabHeld;
  f.grabHeld=held;
  if(tap&&!f.cast&&!f.grabAge&&!f.attack&&!f.mobility&&!f.stun&&!f.dizzy&&!f.y&&tick>=f.nextAttackAt){
@@ -295,7 +303,12 @@ export function advance(g, keys, random=Math.random, presses=null){
  const ai=new Set();
  const rhythm=g.ticks%150;
  // The sparring rival has long, predictable pauses for trying new moves.
- if(gap>roster[q.id].reach-12){
+ if(q.id===3){
+  const toward=q.x<p.x?'d':'a',away=toward==='a'?'d':'a';
+  if(gap>130)ai.add(toward);
+  else if(p.attack||p.cast||rhythm<90)ai.add('l');
+  else if(gap<107)ai.add(away);
+ }else if(gap>roster[q.id].reach-12){
    if(rhythm<103)ai.add(q.x<p.x?'d':'a');
  }else if(g.ticks>=g.aiReadyAt&&!q.attack&&!q.stun&&!q.dizzy){
    const choice=random();
@@ -335,7 +348,7 @@ export function advance(g, keys, random=Math.random, presses=null){
   }
  }
  if(!p.grabAge&&p!==thrown)act(p,q,keys,g.ticks,true,presses);
- if(!g.grapple&&!q.cast&&!q.attack&&!q.mobility&&!q.stun&&!q.dizzy&&!q.y&&gap>310&&g.ticks>=q.aiReadyAt&&g.ticks%180===0&&random()<.18){
+ if(q.id!==3&&!g.grapple&&!q.cast&&!q.attack&&!q.mobility&&!q.stun&&!q.dizzy&&!q.y&&gap>310&&g.ticks>=q.aiReadyAt&&g.ticks%180===0&&random()<.18){
   startCast(q,p.x>q.x?1:-1,g.ticks);g.aiReadyAt=g.ticks+150;
  }
  if(!q.grabAge&&q!==thrown)act(q,p,ai,g.ticks,false);

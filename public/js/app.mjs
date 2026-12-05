@@ -1,8 +1,9 @@
+import {liriaFrame} from './liria.mjs';
 import {chooseBattleFighter,playSound} from './audio.mjs';
 const {useEffect,useRef,useState}=React;
 import {roster,fighterScale,start,advance,nextRound,controls,attackTiming,contactPoint,spells,createInputBuffer} from './engine.mjs';
 const h=React.createElement;
-const names=['itza','davidad','maria'];
+const names=['itza','davidad','maria','liria'];
 const fighterArt=(name,pose='portrait')=>new URL('../assets/fighters/'+name+'/'+pose+'.webp',import.meta.url).href;
 const propArt=name=>new URL('../assets/props/'+name+'.webp',import.meta.url).href;
 const paths=names.map(name=>fighterArt(name));
@@ -15,6 +16,7 @@ function loadArt(src,priority='auto'){
 const menuIdle=['menuRest','menuBreathe0','menuBreathe1','menuBlink','menuLead','menuFlow0','menuFlow1','menuFlow2','menuFlow3'];
 const menuPreviews=names.map(name=>framesForMenu(name));
 function framesForMenu(name){
+ if(name==='liria')return Object.fromEntries(['portrait','motion','selectFace'].map(p=>[p,loadArt(fighterArt(name,p))]));
  return Object.fromEntries([...menuIdle,'menuReady','menuReadyCycle','selectFace'].map(pose=>[pose,loadArt(fighterArt(name,pose),'high')]));
 }
 const portraits=paths.map(src=>loadArt(src));
@@ -24,8 +26,8 @@ const rollSequence=['roll0','rollFlow0','rollFlow1','rollFlow2','rollFlow3','rol
 const poses=['crouchInhale','lowGuardInhale','blockInhale','guard','windup','hurt','jump','land','block','intro','lowPunch','lowKick','divePunch','diveKick','dizzy0','dizzy1','crouch','lowGuard',
  ...frames('walkFlow',8),...runSequence,...frames('airFlow',4),...['punchMedium','punchHeavy','kickMedium','kickHeavy','airPunchHeavy','airKickHeavy','lowPunchHeavy','lowKickHeavy'].flatMap(name=>frames(name,4)),...frames('punchFlow',4),...frames('kickFlow',4),...rollSequence,
  ...frames('signature',5),'grabReach','thrown','knockdown',...frames('dashForward',3),...frames('dashBack',3)];
-const sprites=names.map(n=>Object.fromEntries(poses.map(p=>[p,loadArt(fighterArt(n,p),'low')])));
-const combatFrames=names.map(n=>frames('combat0_',8).map(pose=>loadArt(fighterArt(n,pose),'low')));
+const sprites=names.slice(0,3).map(n=>Object.fromEntries(poses.map(p=>[p,loadArt(fighterArt(n,p),'low')])));
+const combatFrames=names.slice(0,3).map(n=>frames('combat0_',8).map(pose=>loadArt(fighterArt(n,pose),'low')));
 const motorcycle=loadArt(propArt('moto'));
 const mounted=loadArt(propArt('mounted'));
 const ground=454;
@@ -36,7 +38,7 @@ const davidMenuTrack=new URL('../assets/david.mp3',import.meta.url).href;
 const itzaLista=new URL('../assets/voices/itza/espero_lista.mp3',import.meta.url).href;
 const itzaListo=new URL('../assets/voices/itza/espero_listo.mp3',import.meta.url).href;
 const menuVolume=.30, speakingVolume=.13;
-const fighterTracks=[itzaMenuTrack,davidMenuTrack,defaultMenuTrack];
+const fighterTracks=[itzaMenuTrack,davidMenuTrack,defaultMenuTrack,defaultMenuTrack];
 const itzaIntroDavid=new URL('../assets/voices/itza/intro_david.mp3',import.meta.url).href;
 const itzaDavidCommentary=new URL('../assets/voices/commentary/itza_david.mp3',import.meta.url).href;
 function itzaFacesDavid(match){
@@ -45,7 +47,7 @@ function itzaFacesDavid(match){
 function introLine(match,id){
  return id===0&&itzaFacesDavid(match)?'La luna te mostrará el camino…':fighterLines[id];
 }
-const fighterLines=['A ver si alcanzas a la luna.', 'Cuando quieras.', '¡Vamos, que ya calenté!'];
+const fighterLines=['A ver si alcanzas a la luna.', 'Cuando quieras.', '¡Vamos, que ya calenté!','Mi escudo está contigo.'];
 const rivalCue=185,roundCue=255,fightCue=290;
 const valid=art=>art?.complete&&art.naturalWidth;
 function shade(ctx,x,y,w,alpha){
@@ -61,6 +63,19 @@ function idleFrame(tick,id){
  return breath<17?0:breath<28?6:breath<40?7:breath<57?1:breath<69?7:breath<80?6:0;
 }
 function paint(ctx,id,pose,x,y,face,tick=null){
+ if(id===3){
+  let mode='Idle',time=0;
+  if(pose==='Advance'||pose==='Retreat'||pose==='Block'){mode=pose;time=tick??0;}
+  else if(pose.startsWith('walkFlow')){mode='Advance';time=Number(pose.slice(8))*4;}
+  const live=liriaFrame(mode,time),atlas=menuPreviews[3].motion;
+  ctx.save();ctx.translate(x,y);ctx.scale(face,1);
+  if(live)ctx.drawImage(live,-120,-233,240,240);
+  else if(valid(atlas)){
+   const i=mode==='Advance'?Math.floor(time/39.6*16)%16:mode==='Retreat'?16+Math.floor(time/46.8*16)%16:mode==='Block'?32+Math.round(time*7):0;
+   ctx.drawImage(atlas,i%8*240,Math.floor(i/8)*240,240,240,-120,-234,240,240);
+  }else if(valid(portraits[3]))ctx.drawImage(portraits[3],-120,-240,240,240);
+  ctx.restore();return;
+ }
  const index=pose==='guard'&&tick!==null?idleFrame(tick,id):pose.startsWith('cast')?3+Number(pose.slice(4)):null;
  const special=index===null?null:combatFrames[id][index];
  const inhale=tick!==null&&['crouch','block','lowGuard'].includes(pose)&&((tick+id*31)%96)>=29&&((tick+id*31)%96)<65;
@@ -210,7 +225,10 @@ function draw(ctx,g,intro=introLength){
   if(f.aim==='dive'&&pose.startsWith('air')&&pose.includes('Heavy')){
    const pivot=y-68*fighterScale(f.id);ctx.translate(f.x+lean*f.face,pivot);ctx.rotate(f.face*.46);ctx.translate(-f.x-lean*f.face,-pivot);
   }
-  paint(ctx,f.id,pose,f.x+lean*f.face,y,visualFace,resting?g.ticks:null);
+  if(f.id===3){
+   const mode=f.shieldLift?'Block':f.walk?(f.vx*f.face>0?'Advance':'Retreat'):'Idle';
+   paint(ctx,3,mode,f.x,y,visualFace,f.shieldLift?f.shieldLift/9:f.walk);
+  }else paint(ctx,f.id,pose,f.x+lean*f.face,y,visualFace,resting?g.ticks:null);
   ctx.restore();
   ctx.save();ctx.translate(f.x,y);ctx.scale(f.face,1);
   if(f.block){ctx.strokeStyle='#b9efff';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(36,f.crouch?-74:-112,40,f.crouch?55:83,0,-1.35,1.35);ctx.stroke();}
@@ -282,10 +300,10 @@ function MenuPortrait({id,side,confirmed}){
 function contender(id,side,confirmed){
  const f=roster[id];
  return h('figure',{className:'contender '+side,style:{'--fighter':f.color}},
-  h(MenuPortrait,{id,side,confirmed}),
+  id===3?h('div',{className:'contender-art'},h('img',{className:'liria-preview',src:menuPreviews[3].portrait.src,alt:''})):h(MenuPortrait,{id,side,confirmed}),
   h('figcaption',null,h('strong',null,f.name),h('small',null,f.title)));
 }
-const gameVersion='1.5.0';
+const gameVersion='1.6.0';
 const techniqueRows=[
  ['A / D · ← / →','Caminar'],['Doble toque adelante','Mantén el segundo toque para correr'],['W / ↑','Saltar'],['S / ↓','Agacharse'],
  ['U / I','Puño medio / fuerte'],['J / K','Patada media / fuerte'],
@@ -303,7 +321,7 @@ function Techniques({fighter}){
    h('div',{className:'tech-body'},
     h('div',{className:'tech-head'},h('div',null,h('small',null,fighter.name),h('h2',{id:'tech-title'},'Técnicas')),
      h('button',{type:'button','aria-label':'Cerrar técnicas',onClick:()=>dialog.current.close()},'×')),
-    h('dl',null,techniqueRows.map(([key,move])=>h('div',{key},h('dt',null,h('kbd',null,key)),h('dd',null,move)))))));
+    h('dl',null,(fighter===roster[3]?[techniqueRows[0],techniqueRows[6]]:techniqueRows).map(([key,move])=>h('div',{key},h('dt',null,h('kbd',null,key)),h('dd',null,move)))))));
 }
 function Roster({pick,rival,confirmed,rivalConfirmed,onMove,onChoose,onLaunch}){
  const cursor=confirmed?rival:pick;
@@ -564,7 +582,7 @@ function App(){
       ending&&h(VictoryMovie,{src:ending,muted,onFinish:()=>setEndingSeen(true)}),
       snapshot.result&&!ending&&h('div',{className:'result'},h('h2',null,snapshot.result),h('button',{className:'primary',onClick:duel},'Revancha'),h('button',{className:'plain',onClick:rosterBack},'Elegir combatiente'))):
     h(Roster,{pick,rival,confirmed,rivalConfirmed,onMove:select,onChoose:i=>select(i,true),onLaunch:duel})),
-  match&&h('footer',{className:'touch-controls'},[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑','Saltar','arrowup'],['Espacio','Rodar',' '],['↓','Agacharse','arrowdown'],['U','Puño medio','u'],['I','Puño fuerte','i'],['O','Agarre','o'],['J','Patada media','j'],['K','Patada fuerte','k'],['L','Guardia','l']].map(([key,label,code])=>
+  match&&h('footer',{className:'touch-controls'},[['A','Izquierda','a'],['D','Derecha','d'],['W / ↑','Saltar','arrowup'],['Espacio','Rodar',' '],['↓','Agacharse','arrowdown'],['U','Puño medio','u'],['I','Puño fuerte','i'],['O','Agarre','o'],['J','Patada media','j'],['K','Patada fuerte','k'],['L','Guardia','l']].filter(([,,code])=>match.p.id!==3||['a','d','l'].includes(code)).map(([key,label,code])=>
    h('button',{type:'button',key:code,disabled:!match||!!snapshot.result, className:'control',onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);input.current.press(code);},onPointerUp:()=>input.current.release(code),onPointerCancel:()=>input.current.release(code),onLostPointerCapture:()=>input.current.release(code)},h('kbd',null,key),label))));
 }
 ReactDOM.render(h(App),document.getElementById('root'));

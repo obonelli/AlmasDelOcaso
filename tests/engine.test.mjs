@@ -559,3 +559,25 @@ advance(land,keys('d'),cpu);assert.equal(land.p.x,landedX);
 advance(land,keys('d'),cpu);
 assert(land.p.x>landedX);assert.equal(land.p.landing,0);
 console.log('Consecutive dashes have no empty tick, backdash range is longer and landing transitions in two ticks.');
+for(const player of [true,false]){
+ const g=player?start(3,1):start(0,3);
+ if(player){
+  const f=g.p;
+  for(const key of ['w','s','u','i','j','k','o',' '])advance(g,keys(key),cpu,keys(key));
+  assert.equal(f.y,0);assert.equal(f.attack,null);assert.equal(f.cast,null);assert.equal(f.mobility,null);assert.equal(f.grabAge,0);assert.equal(f.crouch,false);
+  const x=f.x;
+  for(let i=0;i<12;i++)advance(g,keys('d'),cpu,i%2?keys('d'):keys());
+  assert(f.x>x);assert.equal(f.mobility,null);
+  const advanced=f.x;
+  for(let i=0;i<14;i++)advance(g,keys('a'),cpu);
+  assert(f.x<advanced);
+  const planted=f.x;
+  for(let i=0;i<12;i++)advance(g,keys('d','l'),cpu);
+  assert.equal(f.block,true);assert.equal(f.shieldLift,9);assert.equal(f.x,planted);
+  for(let i=0;i<10;i++)advance(g,keys(),cpu);
+  assert.equal(f.shieldLift,0);
+ }else{
+  for(let i=0;i<700;i++){advance(g,keys(),()=>0);assert.equal(g.q.cast,null);assert.equal(g.q.attack,null);assert.equal(g.q.mobility,null);}
+ }
+}
+console.log('Liria advances, retreats and plants her shield; player and CPU respect her limited moveset.');
