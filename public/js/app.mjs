@@ -37,6 +37,14 @@ const itzaLista=new URL('../assets/voices/itza/espero_lista.mp3',import.meta.url
 const itzaListo=new URL('../assets/voices/itza/espero_listo.mp3',import.meta.url).href;
 const menuVolume=.30, speakingVolume=.13;
 const fighterTracks=[itzaMenuTrack,davidMenuTrack,defaultMenuTrack];
+const itzaIntroDavid=new URL('../assets/voices/itza/intro_david.mp3',import.meta.url).href;
+const itzaDavidCommentary=new URL('../assets/voices/commentary/itza_david.mp3',import.meta.url).href;
+function itzaFacesDavid(match){
+ return (match.p.id===0&&match.q.id===1)||(match.p.id===1&&match.q.id===0);
+}
+function introLine(match,id){
+ return id===0&&itzaFacesDavid(match)?'La luna te mostrará el camino…':fighterLines[id];
+}
 const fighterLines=['A ver si alcanzas a la luna.', 'Cuando quieras.', '¡Vamos, que ya calenté!'];
 const rivalCue=185,roundCue=255,fightCue=290;
 const valid=art=>art?.complete&&art.naturalWidth;
@@ -277,7 +285,7 @@ function contender(id,side,confirmed){
   h(MenuPortrait,{id,side,confirmed}),
   h('figcaption',null,h('strong',null,f.name),h('small',null,f.title)));
 }
-const gameVersion='1.4.2';
+const gameVersion='1.5.0';
 const techniqueRows=[
  ['A / D · ← / →','Caminar'],['Doble toque adelante','Mantén el segundo toque para correr'],['W / ↑','Saltar'],['S / ↓','Agacharse'],
  ['U / I','Puño medio / fuerte'],['J / K','Patada media / fuerte'],
@@ -334,7 +342,7 @@ function App(){
  const [pick,setPick]=useState(0),[rival,setRival]=useState(1),[match,setMatch]=useState(null),[hud,setHud]=useState(null),[intro,setIntro]=useState(0),[muted,setMuted]=useState(false);
  const [confirmed,setConfirmed]=useState(false),[rivalConfirmed,setRivalConfirmed]=useState(false);
  const [endingSeen,setEndingSeen]=useState(false);
- const music=useRef(null),voice=useRef(null);
+ const music=useRef(null),voice=useRef(null),matchVoice=useRef(null);
  const activeTrack=fighterTracks[match?.musicFighter??pick];
  const input=useRef(null),canvas=useRef(null),skip=useRef(false),audio=useRef(null),silence=useRef(false);
  if(!input.current)input.current=createInputBuffer();
@@ -379,6 +387,7 @@ function App(){
  }
  function toggle(){
   unlock();silence.current=!silence.current;setMuted(silence.current);
+  if(matchVoice.current)matchVoice.current.muted=silence.current;
   if(silence.current){stopVoice();music.current?.pause();}
   else if(match&&!match.result&&intro>=fightCue)playBattle();
   else playMenu();
@@ -454,16 +463,44 @@ function App(){
   if(!match)return;
   const keys=input.current,ctx=canvas.current.getContext('2d');
   let handle, previous=0, accumulated=0, introTick=0, shownIntro=-1, lastHud='', musicDuck=0;
+  let introHold=0,extraHold=0,commentaryStarted=false;
+  const itzaCue=match.p.id===0?120:rivalCue;
+  function stopMatchVoice(){
+   const clip=matchVoice.current;
+   if(clip){clip.pause();clip.onended=null;clip.onerror=null;matchVoice.current=null;}
+  }
+  function speak(src){
+   stopMatchVoice();
+   const clip=new Audio(src);
+   clip.muted=silence.current;matchVoice.current=clip;
+   const finish=()=>{if(matchVoice.current===clip)stopMatchVoice();};
+   clip.onended=finish;clip.onerror=finish;clip.play().catch(finish);
+  }
+  function beginRoundAudio(){
+   if(!commentaryStarted&&match.round===1&&match.p.id===0&&match.q.id===1){
+    commentaryStarted=true;speak(itzaDavidCommentary);
+   }
+  }
   function loop(now){
    accumulated+=Math.min(100,previous?now-previous:0);previous=now;
    while(accumulated>=1000/60){
-    if(skip.current && introTick<introLength){introTick=introLength;skip.current=false;keys.clear();sound('fight');playBattle();}
+    if(skip.current && introTick<introLength){introTick=introLength;skip.current=false;stopMatchVoice();keys.clear();sound('fight');playBattle();beginRoundAudio();}
     else if(introTick<introLength){
-      introTick++;
+      const endOfLine=match.p.id===0?rivalCue-1:roundCue-1;
+      if(introTick===endOfLine&&itzaFacesDavid(match)&&(introHold>0||(matchVoice.current&&extraHold<180))){
+       if(introHold>0)introHold--;else extraHold++;
+      }else{
+       introTick++;
+      }
+      if(introTick===itzaCue&&itzaFacesDavid(match)){
+       speak(itzaIntroDavid);
+       // Keep the caption through the complete 2.69-second recording.
+       introHold=166-(endOfLine-itzaCue);
+      }
       if(introTick===12 && (match.p.id===1||match.q.id===1))sound('motor');
       if(introTick===roundCue){sound('round');}
       if(introTick===fightCue){sound('fight');playBattle();}
-      if(introTick===introLength)keys.clear();
+      if(introTick===introLength){keys.clear();beginRoundAudio();}
     } else {
       const finished=match.roundResult;
       const {held,pressed}=keys.sample();
@@ -473,14 +510,14 @@ function App(){
         sound(event);
         if(event==='punch'||event==='kick'||event==='block'||event==='parry')musicDuck=10;
        }
-       if(match.roundResult){sound('finish');if(match.result)music.current.pause();}
+       if(match.roundResult){sound('finish');if(match.result){music.current.pause();stopMatchVoice();}}
       }
     }
     if(match.roundResult&&!match.result&&match.over>=90){
      nextRound(match);introTick=roundCue;skip.current=false;keys.clear();sound('round');
     }
     if(introTick>=fightCue){
-      music.current.volume=.12-.05*Math.min(1,musicDuck/8);
+      music.current.volume=(.12-.05*Math.min(1,musicDuck/8))*(matchVoice.current?.paused===false ? .55 : 1);
       if(musicDuck>0)musicDuck--;
     }
     accumulated-=1000/60;
@@ -498,7 +535,7 @@ function App(){
   function clear(){keys.clear();}
   handle=requestAnimationFrame(loop);
   addEventListener('keydown',down);addEventListener('keyup',up);addEventListener('blur',clear);
-  return()=>{cancelAnimationFrame(handle);removeEventListener('keydown',down);removeEventListener('keyup',up);removeEventListener('blur',clear);clear();};
+  return()=>{stopMatchVoice();cancelAnimationFrame(handle);removeEventListener('keydown',down);removeEventListener('keyup',up);removeEventListener('blur',clear);clear();};
  },[match]);
  function comboBadge(count,side){
   if(!count)return null;
@@ -522,7 +559,7 @@ function App(){
       intro<introLength&&h('div',{className:'pre-round'},
         h('button',{className:'plain skip',onClick:()=>{skip.current=true;}},'Saltar intro'),
         intro>=roundCue?h('div',{className:'round-call'},intro<fightCue?'ROUND '+match.round:'¡PELEEN!'):
-           intro>=120?h('div',{className:'banter '+(intro>=rivalCue?'rival':'')},h('strong',null,roster[intro>=rivalCue?match.q.id:match.p.id].name),fighterLines[intro>=rivalCue?match.q.id:match.p.id]):null),
+           intro>=120?h('div',{className:'banter '+(intro>=rivalCue?'rival':'')},h('strong',null,roster[intro>=rivalCue?match.q.id:match.p.id].name),introLine(match,intro>=rivalCue?match.q.id:match.p.id)):null),
       snapshot.roundResult&&!snapshot.result&&h('div',{className:'result'},h('h2',null,snapshot.roundResult==='Empate'?'Empate':roster[snapshot.roundResult==='Victoria'?match.p.id:match.q.id].name+' gana el round')),
       ending&&h(VictoryMovie,{src:ending,muted,onFinish:()=>setEndingSeen(true)}),
       snapshot.result&&!ending&&h('div',{className:'result'},h('h2',null,snapshot.result),h('button',{className:'primary',onClick:duel},'Revancha'),h('button',{className:'plain',onClick:rosterBack},'Elegir combatiente'))):
