@@ -182,8 +182,43 @@ function drawShot(ctx,shot){
  }
  ctx.restore();
 }
-function draw(ctx,g,intro=introLength){
+const stageArt=loadArt(new URL('../assets/arenas/stage.webp',import.meta.url).href);
+const cameraStates=new WeakMap();
+function combatCamera(g,intro,now){
+ const prev=cameraStates.get(g)??{zoom:1,center:480,time:now-16};
+ const dt=Math.min(100,Math.max(0,now-prev.time));
+ const follow=1-Math.exp(-dt/150);
+ const left=Math.min(g.p.x,g.q.x),right=Math.max(g.p.x,g.q.x);
+ const top=Math.max(...[g.p,g.q].map(f=>f.y+roster[f.id].heightCm*220/165));
+ const active=intro>=introLength;
+ const safeZoom=Math.min(960/(right-left+200),394/(top+5));
+ const target=active?Math.min(1.5,safeZoom):1;
+ const zoom=active?Math.min(safeZoom,prev.zoom+(target-prev.zoom)*follow):prev.zoom+(1-prev.zoom)*follow;
+ const half=480/zoom;
+ const centerTarget=active?(left+right)/2:480;
+ let center=prev.center+(centerTarget-prev.center)*follow;
+ if(active){
+  center=Math.max(right+90-half,Math.min(left-90+half,center));
+ }
+ center=half>=480?480:Math.max(half,Math.min(960-half,center));
+ const floor=454+14*Math.min(1,Math.max(0,(zoom-1)*2));
+ const cam={zoom,center,time:now,floor};
+ cameraStates.set(g,cam);return cam;
+}
+function draw(ctx,g,intro=introLength,now=performance.now()){
+ const {zoom,center,floor}=combatCamera(g,intro,now);
  ctx.clearRect(0,0,960,520);
+ if(valid(stageArt)){
+  const scale=Math.max(960/stageArt.width,520/stageArt.height)*Math.max(1,zoom);
+  const w=stageArt.width*scale,h=stageArt.height*scale;
+  const x=Math.min(0,Math.max(960-w,480-w/2-(center-480)*zoom));
+  const y=Math.min(0,Math.max(520-h,floor-ground*zoom+(520*zoom-h)/2));
+  ctx.drawImage(stageArt,x,y,w,h);
+ }
+ ctx.save();ctx.translate(480-center*zoom,floor-ground*zoom);ctx.scale(zoom,zoom);
+ drawFighters(ctx,g,intro);ctx.restore();
+}
+function drawFighters(ctx,g,intro){
  if(intro<introLength){introDraw(ctx,g,intro);return;}
  drawGlass(ctx,g);
  for(const f of [g.p,g.q]){
@@ -303,7 +338,7 @@ function contender(id,side,confirmed){
   id===3?h('div',{className:'contender-art'},h('img',{className:'liria-preview',src:menuPreviews[3].portrait.src,alt:''})):h(MenuPortrait,{id,side,confirmed}),
   h('figcaption',null,h('strong',null,f.name),h('small',null,f.title)));
 }
-const gameVersion='1.6.0';
+const gameVersion='1.7.0';
 const techniqueRows=[
  ['A / D · ← / →','Caminar'],['Doble toque adelante','Mantén el segundo toque para correr'],['W / ↑','Saltar'],['S / ↓','Agacharse'],
  ['U / I','Puño medio / fuerte'],['J / K','Patada media / fuerte'],
@@ -567,7 +602,7 @@ function App(){
    (streak>0||dizzy>0)&&h('small',{className:'parry-count'},dizzy?'Aturdido':streak+' / 3 parries recibidos'));}
  const ending=hud?.result&&!endingSeen?itzaEnding(match):null;
  const snapshot=hud??{p:100,q:100,time:99};
- return h('main',{className:match?'':'selection-screen',onPointerDown:match?undefined:playMenu},
+ return h('main',{className:match?'fight-screen':'selection-screen',onPointerDown:match?undefined:playMenu},
   h('audio',{ref:music,loop:true,preload:'metadata',src:activeTrack}),
   h('header',null,h('div',{className:'sigil','aria-hidden':true},'◈'),h('div',null,h('p',{className:'eyebrow'},'DUELOS ARCADE'),h('h1',null,'Almas del Ocaso')),h('button',{className:'plain audio-toggle',onClick:toggle,'aria-pressed':muted},muted?'Sonido apagado':'Sonido activo'),match&&h('button',{className:'plain',onClick:rosterBack},'Volver al elenco')),
   h('section',{className:'arena'+(match?'':' arena-select'),'aria-label':match?'Terraza del Ocaso':'Selección de combatientes'},match?
